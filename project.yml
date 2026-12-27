@@ -1,0 +1,102 @@
+name: RemoteController
+options:
+  bundleIdPrefix: com.junhuikim
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+packages:
+  RemoteKit:
+    path: Packages/RemoteKit
+schemes:
+  RemoteController:
+    build:
+      targets:
+        RemoteController: all
+    test:
+      targets: [RemoteControllerUITests]
+  RemoteControllerHost:
+    build:
+      targets:
+        RemoteControllerHost: all
+    test:
+      targets: [RemoteControllerHostTests]
+targets:
+  RemoteController:
+    type: application
+    platform: iOS
+    sources: [PhoneApp]
+    dependencies:
+      - package: RemoteKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.junhuikim.remotecontroller
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: PhoneApp/Info.plist
+      properties:
+        CFBundleDisplayName: Remote Controller
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ko
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: 맥에 표시된 QR 코드를 스캔하는 데 카메라를 사용합니다.
+        NSFaceIDUsageDescription: 맥에 접속하기 전에 본인인지 확인합니다.
+        NSLocalNetworkUsageDescription: 같은 네트워크에 있는 맥에 연결하는 데 사용합니다.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.junhuikim.remotecontroller.pair
+            CFBundleURLSchemes: [remotecontroller]
+  RemoteControllerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PhoneAppUITests]
+    dependencies:
+      - target: RemoteController
+      - package: RemoteKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  RemoteControllerHost:
+    type: application
+    platform: macOS
+    sources: [HostApp]
+    dependencies:
+      - package: RemoteKit
+    settings:
+      base:
+        PRODUCT_NAME: Remote Controller Host
+        PRODUCT_BUNDLE_IDENTIFIER: com.junhuikim.remotecontroller.host
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "-"
+      configs:
+        Release:
+          # Leaves out get-task-allow, which would let other programs attach to an app that controls the Mac.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+    info:
+      path: HostApp/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ko
+        LSUIElement: true
+  RemoteControllerHostTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [HostAppTests, HostApp/InputInjector.swift, HostApp/Clipboard.swift]
+    dependencies:
+      - package: RemoteKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
