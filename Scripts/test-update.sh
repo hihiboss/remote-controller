@@ -46,6 +46,10 @@ expect() {
     start="$(date "+%Y-%m-%d %H:%M:%S")"
     open -g "$app"
     before="$(running)"
+    if [ "$1" = unstable ]; then
+        # Breaks down three seconds after its start, when it has already announced that it can take over.
+        (while [ "$(running | wc -l)" -lt 2 ]; do sleep 0.1; done; sleep 3; kill -9 "$(running | grep -vx "$before")") &
+    fi
     for _ in $(seq 60); do
         sleep 1
         /usr/bin/log show --start "$start" --style compact \
@@ -69,6 +73,7 @@ release newer 2.0.1 own
 release foreign 2.0.2 other
 release broken 2.0.3 own
 release silent 2.0.4 own
+release unstable 2.0.5 own
 release protocol 3.0.0 own
 
 defaults write "$id" isSharing -bool NO
@@ -83,5 +88,6 @@ expect current v2.0.9 "untrusted" 2.0.1 no
 expect broken v2.0.3 "doesNotStart" 2.0.1 no
 # Runs, but never tells that it can take over.
 expect silent v2.0.4 "losesAbilities\|doesNotStart" 2.0.1 no
+expect unstable v2.0.5 "doesNotStart" 2.0.1 no
 expect protocol v3.0.0 "3.0.0 waits for the user" 2.0.1 no
 echo "All update tests passed."

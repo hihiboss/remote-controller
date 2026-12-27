@@ -132,15 +132,15 @@ struct HostView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
             }
-            HStack {
-                if model.hasPaired {
-                    Button(showsCode ? "QR 코드 숨기기" : "QR 코드 보기") { showsCode.toggle() }
-                }
-                Spacer()
-                Button("페어링 초기화…", role: .destructive) { confirmsReset = true }
-            }
         } else {
-            Text("이 맥의 네트워크 주소를 찾을 수 없습니다.").foregroundStyle(.secondary)
+            Text("QR 코드를 만들 수 없습니다. 네트워크 연결을 확인하세요.").foregroundStyle(.secondary)
+        }
+        HStack {
+            if model.hasPaired, model.pairingLink != nil {
+                Button(showsCode ? "QR 코드 숨기기" : "QR 코드 보기") { showsCode.toggle() }
+            }
+            Spacer()
+            Button("페어링 초기화…", role: .destructive) { confirmsReset = true }
         }
     }
 }

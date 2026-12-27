@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import CryptoKit
 import Observation
 import RemoteKit
 import ServiceManagement
@@ -60,7 +61,7 @@ final class HostModel {
         server.onStatus = { [weak self] status in
             MainActor.assumeIsolated {
                 self?.status = status
-                self?.abilities.announce()
+                self?.updater.announce()
             }
         }
         server.onDevice = { [weak self] name in
@@ -75,20 +76,20 @@ final class HostModel {
         } catch {
             errorMessage = "페어링 키를 읽지 못했습니다. 앱을 다시 열어도 같으면 페어링을 초기화하세요. \(error.localizedDescription)"
         }
-        updater.abilities = { [weak self] in
-            self?.refresh()
-            return self?.abilities ?? []
-        }
+        updater.abilities = { [weak self] in self?.abilities() ?? [] }
         updater.pauseSharing = { [server] in await server.stopIfUnused() }
         updater.resumeSharing = { [weak self] in self?.applySettings() }
         applySettings()
     }
 
-    private var abilities: Abilities {
-        var abilities: Abilities = []
-        if status == .listening { abilities.insert(.listening) }
-        if canRecordScreen { abilities.insert(.showingScreen) }
-        if canControl { abilities.insert(.controlling) }
+    private func abilities() -> Set<String> {
+        refresh()
+        var abilities: Set<String> = []
+        if status == .listening { abilities.insert("listening") }
+        if canRecordScreen { abilities.insert("screen") }
+        if canControl { abilities.insert("control") }
+        // The iPhone only knows this key. Its hash does not give it away.
+        if let key { abilities.insert("key-" + SHA256.hash(data: key).prefix(8).map { String(format: "%02x", $0) }.joined()) }
         return abilities
     }
 
@@ -119,6 +120,7 @@ final class HostModel {
         do {
             key = try PairingKeyStore.replace()
             hasPaired = false
+            errorMessage = nil
             updatePairingLink()
             applySettings()
         } catch {

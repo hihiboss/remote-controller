@@ -114,6 +114,7 @@ final class SessionModel {
             press(key.code, extra: key.shift ? .shift : [])
         } else if text.utf8.count > RemoteProtocol.maxTypedLength {
             paste(text)
+            modifiers = []
         } else {
             send(.text(text))
             modifiers = []

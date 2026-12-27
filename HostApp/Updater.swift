@@ -37,7 +37,8 @@ final class Updater {
     /// Builds from source are not signed with a certificate and cannot be updated.
     var isSupported: Bool { signer != nil && current != nil }
 
-    @ObservationIgnored var abilities: () -> Abilities = { [] }
+    /// What the app can do for the iPhone at the moment. An update must not lose any of it.
+    @ObservationIgnored var abilities: () -> Set<String> = { [] }
     /// Both versions run for a moment during the update, but only one can listen for the iPhone.
     /// Returns `false` while an iPhone is connected.
     @ObservationIgnored var pauseSharing: () async -> Bool = { true }
@@ -55,6 +56,18 @@ final class Updater {
                 try? await Task.sleep(for: .seconds(60 * 60))
             }
         }
+    }
+
+    fileprivate static let announcement = Notification.Name("com.junhuikim.remotecontroller.host.abilities")
+
+    /// Tells the previous version, which may have just started this one, whether it can quit.
+    /// Installed versions rely on the format, which is the process identifier followed by the abilities.
+    /// Other programs of this user could fake it, but they could as well quit or delete the app.
+    func announce() {
+        let words = [String(ProcessInfo.processInfo.processIdentifier)] + abilities().sorted()
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.announcement, object: words.joined(separator: " "), userInfo: nil, deliverImmediately: true
+        )
     }
 
     func check() async {
@@ -163,39 +176,21 @@ final class Updater {
     }
 }
 
-/// What the app can do for the iPhone at the moment. An update must not lose any of it.
-struct Abilities: OptionSet {
-    let rawValue: Int
-    static let listening = Abilities(rawValue: 1)
-    static let showingScreen = Abilities(rawValue: 2)
-    static let controlling = Abilities(rawValue: 4)
-
-    fileprivate static let announcement = Notification.Name("com.junhuikim.remotecontroller.host.abilities")
-
-    /// Tells the previous version, which may have just started this one, that it can quit.
-    /// Installed versions rely on this format.
-    func announce() {
-        DistributedNotificationCenter.default().postNotificationName(
-            Self.announcement, object: "\(ProcessInfo.processInfo.processIdentifier) \(rawValue)", userInfo: nil,
-            deliverImmediately: true
-        )
-    }
-}
-
 /// Opens the new version next to this one and watches it until it can take over.
 @MainActor
 private final class Successor {
     private var instance: NSRunningApplication?
+    private var openedAt: SuspendingClock.Instant?
     private var failure: Error?
-    private var announced: [pid_t: Abilities] = [:]
+    private var announced: [pid_t: Set<String>] = [:]
     private var isAbandoned = false
 
-    func open(_ app: URL, needed: Abilities) async throws {
+    func open(_ app: URL, needed: Set<String>) async throws {
         let center = DistributedNotificationCenter.default()
-        let observer = center.addObserver(forName: Abilities.announcement, object: nil, queue: .main) { [weak self] in
-            let numbers = ($0.object as? String ?? "").split(separator: " ").compactMap { Int32($0) }
-            guard numbers.count == 2 else { return }
-            MainActor.assumeIsolated { self?.announced[numbers[0]] = Abilities(rawValue: Int(numbers[1])) }
+        let observer = center.addObserver(forName: Updater.announcement, object: nil, queue: .main) { [weak self] in
+            let words = ($0.object as? String ?? "").split(separator: " ").map(String.init)
+            guard let process = words.first.flatMap(pid_t.init) else { return }
+            MainActor.assumeIsolated { self?.announced[process] = Set(words.dropFirst()) }
         }
         defer { center.removeObserver(observer) }
 
@@ -208,25 +203,30 @@ private final class Successor {
             DispatchQueue.main.async { self.didOpen(instance, error) }
         }
 
+        let start = SuspendingClock.now
         do {
-            for halfSeconds in 1...60 {
+            while start.duration(to: .now) < .seconds(30) {
                 try await Task.sleep(for: .milliseconds(500))
                 if let failure { throw failure }
-                guard let instance else { continue }
+                guard let instance, let openedAt else { continue }
                 if instance.isTerminated { throw UpdateError.doesNotStart }
-                // Also catches a version that breaks down in the first seconds.
-                if halfSeconds >= 10, announced[instance.processIdentifier]?.isSuperset(of: needed) == true { return }
+                // Some faults only show after a few seconds.
+                guard openedAt.duration(to: .now) >= .seconds(5) else { continue }
+                if announced[instance.processIdentifier]?.isSuperset(of: needed) == true { return }
             }
             throw instance == nil ? UpdateError.doesNotStart : UpdateError.losesAbilities
         } catch {
             isAbandoned = true
             instance?.forceTerminate()
+            // Until it is gone, it may hold the port that this version needs again.
+            for _ in 1...10 where instance?.isTerminated == false { try? await Task.sleep(for: .milliseconds(500)) }
             throw error
         }
     }
 
     private func didOpen(_ instance: NSRunningApplication?, _ error: Error?) {
         self.instance = instance
+        openedAt = .now
         if instance == nil { failure = error ?? UpdateError.doesNotStart }
         if isAbandoned { instance?.forceTerminate() }
     }

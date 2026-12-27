@@ -7,8 +7,10 @@ identity="$1" app="$2" output="$3"
 folder="$(mktemp -d)"
 keychain="$folder/release.keychain-db"
 password="$(uuidgen)"
+list="$(security list-keychains -d user)"
+[ -n "$list" ]
 others=()
-while IFS= read -r path; do others+=("$path"); done < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
+while IFS= read -r path; do others+=("$path"); done < <(sed 's/^ *"//; s/"$//' <<< "$list")
 # Deleting the keychain also takes it off the search list.
 trap 'security delete-keychain "$keychain" || true; rm -rf "$folder"' EXIT
 
