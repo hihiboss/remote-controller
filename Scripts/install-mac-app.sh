@@ -13,8 +13,15 @@ version() { plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.pli
 folder="$(mktemp -d)"
 new="$folder/$name.app"
 previous="$folder/previous.app"
-# Keeps a previous version that could not be put back.
-trap '[ -d "$previous" ] && [ ! -d "$app" ] || rm -rf "$folder"' EXIT
+succeeded=no
+cleanup() {
+    if [ "$succeeded" = no ] && [ -d "$previous" ]; then
+        echo "The previous version is in $previous." >&2
+    else
+        rm -rf "$folder"
+    fi
+}
+trap cleanup EXIT
 curl --fail --silent --show-error --location --proto '=https' "$url" -o "$folder/app.zip" "$url.sig" -o "$folder/app.zip.sig"
 /usr/bin/openssl x509 -in release-certificate.pem -noout -pubkey > "$folder/key.pub"
 /usr/bin/openssl dgst -sha256 -verify "$folder/key.pub" -signature "$folder/app.zip.sig" "$folder/app.zip"
@@ -33,11 +40,14 @@ if [ -d "$app" ]; then
     while pgrep -f "$app/" > /dev/null; do sleep 0.2; done
     mv "$app" "$previous"
 fi
-if ! { mv "$new" "$app" && open "$app" && sleep 5 && pgrep -f "$app/" > /dev/null; }; then
+if mv "$new" "$app" && open "$app" && sleep 5 && pgrep -f "$app/" > /dev/null; then
+    succeeded=yes
+    echo "Installed $(version "$app") and opened $app"
+else
+    echo "The new version does not start." >&2
     rm -rf "$app"
-    [ -d "$previous" ] || fail "The app does not start."
-    mv "$previous" "$app" || fail "The app does not start. The previous version is in $previous."
+    [ -d "$previous" ] || exit 1
+    mv "$previous" "$app"
     open "$app"
-    fail "The app does not start. The previous version is back."
+    fail "The previous version is back in /Applications."
 fi
-echo "Installed $(version "$app") and opened $app"

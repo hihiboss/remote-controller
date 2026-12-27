@@ -48,7 +48,13 @@ expect() {
     before="$(running)"
     if [ "$1" = unstable ]; then
         # Breaks down three seconds after its start, when it has already announced that it can take over.
-        (while [ "$(running | wc -l)" -lt 2 ]; do sleep 0.1; done; sleep 3; kill -9 "$(running | grep -vx "$before")") &
+        (for _ in $(seq 300); do
+            sleep 0.1
+            [ "$(running | wc -l)" -ge 2 ] || continue
+            sleep 3
+            kill -9 "$(running | grep -vx "$before")"
+            break
+        done) &
     fi
     for _ in $(seq 60); do
         sleep 1
