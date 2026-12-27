@@ -101,6 +101,7 @@ final class HostSession: @unchecked Sendable {
         case .scroll(let dx, let dy):
             injector.scroll(dx: dx, dy: dy)
         case .text(let text):
+            guard text.utf8.count <= RemoteProtocol.maxTypedLength else { return }
             injector.type(text)
         case .key(let code, let modifiers):
             injector.press(code, modifiers: modifiers)
@@ -135,7 +136,8 @@ final class HostSession: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self, !self.isEnded else { return }
             if hasChanged || attemptsLeft == 0 {
-                self.channel.send(HostMessage.clipboard(Clipboard.text()))
+                // The Mac may have been locked in the meantime.
+                self.channel.send(HostMessage.clipboard(Clipboard.isMacLocked ? nil : Clipboard.text()))
             } else {
                 self.sendClipboard(changedSince: before, attemptsLeft: attemptsLeft - 1)
             }

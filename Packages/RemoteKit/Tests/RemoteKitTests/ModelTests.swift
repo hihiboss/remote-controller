@@ -21,6 +21,15 @@ import Testing
     func rejectsInvalidLinks(_ link: String) {
         #expect(PairingInfo(url: URL(string: link)!) == nil)
     }
+
+    @Test func limitsWhatAnotherDeviceSends() {
+        #expect(PairingInfo.accepts(name: "Mac", hosts: Array(repeating: "a", count: 8)))
+        #expect(!PairingInfo.accepts(name: "Mac", hosts: []))
+        #expect(!PairingInfo.accepts(name: "Mac", hosts: Array(repeating: "a", count: 9)))
+        #expect(!PairingInfo.accepts(name: "Mac", hosts: ["a", ""]))
+        #expect(!PairingInfo.accepts(name: "Mac", hosts: [String(repeating: "a", count: 256)]))
+        #expect(!PairingInfo.accepts(name: String(repeating: "a", count: 257), hosts: ["a"]))
+    }
 }
 
 @Suite struct VideoFrameTests {

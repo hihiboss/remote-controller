@@ -57,6 +57,10 @@ final class FakeMac: @unchecked Sendable {
 
     var connections: Int { queue.sync { hellos } }
 
+    func sendClipboard(_ text: String) {
+        queue.sync { channel?.send(HostMessage.clipboard(text)) }
+    }
+
     func replaceWithOtherDevice() {
         queue.sync {
             channel?.send(HostMessage.issue(.replaced))

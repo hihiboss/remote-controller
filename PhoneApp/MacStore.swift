@@ -27,7 +27,12 @@ final class MacStore {
         }
     }
 
-    /// Scanning the same Mac again replaces its old key.
+    /// A saved Mac that `add` would give another key. Another Mac could use this to take its place.
+    func conflict(with pairing: PairingInfo) -> SavedMac? {
+        macs.first { !Set($0.pairing.hosts).isDisjoint(with: pairing.hosts) && $0.pairing.key != pairing.key }
+    }
+
+    /// Scanning the same Mac again updates it.
     func add(_ pairing: PairingInfo) {
         if let index = macs.firstIndex(where: { !Set($0.pairing.hosts).isDisjoint(with: pairing.hosts) }) {
             macs[index].pairing = pairing
@@ -38,7 +43,9 @@ final class MacStore {
     }
 
     func update(_ id: SavedMac.ID, name: String, hosts: [String]) {
-        guard let index = macs.firstIndex(where: { $0.id == id }), !hosts.isEmpty else { return }
+        guard let index = macs.firstIndex(where: { $0.id == id }),
+              PairingInfo.accepts(name: name, hosts: hosts)
+        else { return }
         var mac = macs[index]
         mac.pairing.name = name
         mac.pairing.hosts = hosts

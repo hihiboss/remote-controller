@@ -47,6 +47,14 @@ import VideoToolbox
         }
     }
 
+    @Test func closesWhenTheOtherSideStopsReading() async throws {
+        let key = SecureTransport.makeKey()
+        let frame = VideoFrame(id: 1, isKeyframe: true, pointer: .zero, parameterSets: [], data: Data([1]))
+        let exchange = try Exchange(hostKey: key, clientKey: key, message: .ping, frame: frame)
+        exchange.floodsSilentHost = true
+        #expect(await withCheckedContinuation { exchange.run($0) } == .refused)
+    }
+
     private func exchange(
         hostKey: Data, clientKey: Data, message: ClientMessage, frame: VideoFrame,
         clientClosesAfterSending: Bool = false
@@ -59,6 +67,7 @@ import VideoToolbox
     /// All state is confined to `queue`.
     private final class Exchange: @unchecked Sendable {
         var clientClosesAfterSending = false
+        var floodsSilentHost = false
         private let queue = DispatchQueue(label: "test")
         private let listener: NWListener
         private let clientKey: Data
@@ -68,6 +77,7 @@ import VideoToolbox
         private var receivedMessage: ClientMessage?
         private var receivedFrame: VideoFrame?
         private var continuation: CheckedContinuation<Outcome, Never>?
+        private var silentConnection: NWConnection?
 
         init(hostKey: Data, clientKey: Data, message: ClientMessage, frame: VideoFrame) throws {
             let parameters = SecureTransport.parameters(key: hostKey)
@@ -91,6 +101,10 @@ import VideoToolbox
         }
 
         private func accept(_ connection: NWConnection) {
+            if floodsSilentHost {
+                silentConnection = connection
+                return connection.start(queue: queue)
+            }
             let host = MessageChannel(
                 connection: connection, queue: queue, maxMessageLength: RemoteProtocol.maxClientMessageLength
             )
@@ -112,6 +126,7 @@ import VideoToolbox
             )
             channels.append(client)
             client.onReady = { [unowned client] in
+                if self.floodsSilentHost { for _ in 1...80 { client.send(audio: Data(count: 1_000_000)) } }
                 if !self.clientClosesAfterSending { client.send(self.message) }
             }
             client.onVideo = {
@@ -135,6 +150,7 @@ import VideoToolbox
             guard let continuation else { return }
             self.continuation = nil
             channels.forEach { $0.close() }
+            silentConnection?.cancel()
             listener.cancel()
             continuation.resume(returning: outcome)
         }

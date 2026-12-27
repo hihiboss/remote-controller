@@ -5,6 +5,8 @@ public enum RemoteProtocol {
     public static let defaultPort: UInt16 = 47800
     /// Longest text that can be pasted or copied between the devices, in UTF-8 bytes.
     public static let maxClipboardLength = 1024 * 1024
+    /// Longest text that is typed key by key, in UTF-8 bytes. Typing blocks everything else on the Mac app.
+    public static let maxTypedLength = 16 * 1024
     /// JSON may need up to six bytes for one character.
     public static let maxClientMessageLength = 6 * maxClipboardLength + 1024
     public static let maxHostMessageLength = 16 * 1024 * 1024

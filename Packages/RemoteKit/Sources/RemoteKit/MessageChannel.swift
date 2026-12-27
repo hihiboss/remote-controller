@@ -20,9 +20,12 @@ public final class MessageChannel: @unchecked Sendable {
     public private(set) var lastReceived = Date()
     public let connection: NWConnection
 
+    /// Far more than a working connection has in flight. The other side has stopped reading.
+    private static let maxUnsentBytes = 64 * 1024 * 1024
     private let queue: DispatchQueue
     private let maxMessageLength: Int
     private var isClosed = false
+    private var unsentBytes = 0
 
     public init(connection: NWConnection, queue: DispatchQueue, maxMessageLength: Int) {
         self.connection = connection
@@ -93,7 +96,11 @@ public final class MessageChannel: @unchecked Sendable {
         packet.append(kind.rawValue)
         packet.append(bigEndian: UInt32(payload.count))
         packet.append(payload)
+        let size = packet.count
+        guard unsentBytes + size <= Self.maxUnsentBytes else { return close(nil) }
+        unsentBytes += size
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
+            self?.unsentBytes -= size
             if let error { self?.close(error) }
         })
     }

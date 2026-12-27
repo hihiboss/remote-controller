@@ -51,7 +51,7 @@ final class Updater {
         Task {
             while true {
                 if isAutomatic { await check() }
-                try? await Task.sleep(for: .seconds(6 * 60 * 60))
+                try? await Task.sleep(for: .seconds(60 * 60))
             }
         }
     }

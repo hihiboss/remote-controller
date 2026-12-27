@@ -102,12 +102,6 @@ final class HostModel {
         server.disconnectDevice()
     }
 
-    func copyPairingLink() {
-        guard let pairingLink else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(pairingLink.absoluteString, forType: .string)
-    }
-
     /// Every iPhone paired so far loses access.
     func resetPairing() {
         do {

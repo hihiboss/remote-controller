@@ -5,7 +5,6 @@ struct HostView: View {
     @Bindable var model: HostModel
     @State private var showsCode = false
     @State private var confirmsReset = false
-    @State private var didCopy = false
 
     var body: some View {
         Form {
@@ -136,14 +135,6 @@ struct HostView: View {
             HStack {
                 if model.hasPaired {
                     Button(showsCode ? "QR 코드 숨기기" : "QR 코드 보기") { showsCode.toggle() }
-                }
-                Button(didCopy ? "복사됨" : "연결 링크 복사") {
-                    model.copyPairingLink()
-                    didCopy = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(2))
-                        didCopy = false
-                    }
                 }
                 Spacer()
                 Button("페어링 초기화…", role: .destructive) { confirmsReset = true }

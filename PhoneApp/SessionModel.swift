@@ -55,6 +55,8 @@ final class SessionModel {
     @ObservationIgnored private var player: AudioPlayer?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var averageLatency: TimeInterval?
+    /// The Mac may only fill the iPhone clipboard as an answer.
+    @ObservationIgnored private var isCopying = false
 
     init(mac: SavedMac, store: MacStore) {
         macID = mac.id
@@ -91,6 +93,8 @@ final class SessionModel {
         connection?.cancel()
         connection = nil
         modifiers = []
+        isCopying = false
+        hasPicture = false
         updateLatency(nil)
         if phase == .connected { phase = .reconnecting }
     }
@@ -173,6 +177,7 @@ final class SessionModel {
 
     func copyFromMac() {
         endComposition?()
+        isCopying = true
         send(.copySelection)
     }
 
@@ -190,7 +195,8 @@ final class SessionModel {
         case .welcome(let name, let hosts):
             store.update(macID, name: name, hosts: hosts)
         case .display(let width, let height):
-            if width > 0, height > 0 { displaySize = CGSize(width: width, height: height) }
+            let sizes = 1.0...100_000
+            if sizes.contains(width), sizes.contains(height) { displaySize = CGSize(width: width, height: height) }
         case .issue(.replaced?):
             disconnect()
             phase = .replaced
@@ -198,12 +204,15 @@ final class SessionModel {
             self.issue = issue
         case .pong:
             break
-        case .clipboard(let text?):
+        case .clipboard(let text):
+            guard isCopying else { break }
+            isCopying = false
+            guard let text, text.utf8.count <= RemoteProtocol.maxClipboardLength else {
+                return show("가져올 텍스트가 없습니다. 맥이 잠겨 있으면 가져올 수 없습니다.")
+            }
             UIPasteboard.general.string = text
             let preview = text.prefix(40).replacingOccurrences(of: "\n", with: " ")
             show("iPhone에 복사했습니다: \(preview)\(text.count > 40 ? "…" : "")")
-        case .clipboard(nil):
-            show("가져올 텍스트가 없습니다. 맥이 잠겨 있으면 가져올 수 없습니다.")
         }
     }
 
@@ -211,6 +220,8 @@ final class SessionModel {
         connection = nil
         issue = nil
         modifiers = []
+        isCopying = false
+        hasPicture = false
         updateLatency(nil)
         isRefused = failure == .refused
         guard failure != .keyRejected else {

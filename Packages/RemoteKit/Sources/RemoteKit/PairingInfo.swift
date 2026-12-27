@@ -40,12 +40,17 @@ public struct PairingInfo: Codable, Equatable, Sendable {
 
         let hosts = values("host")
         guard let name = values("name").first,
-              !hosts.isEmpty, hosts.count <= 8,
+              Self.accepts(name: name, hosts: hosts),
               let port = values("port").first.flatMap(UInt16.init), port > 0,
               let key = values("key").first.flatMap(Data.init(base64URLEncoded:)),
               key.count == SecureTransport.keyLength
         else { return nil }
         self.init(name: name, hosts: hosts, port: port, key: key)
+    }
+
+    /// Limits for values from another device. The iPhone tries all hosts at once.
+    public static func accepts(name: String, hosts: [String]) -> Bool {
+        name.utf8.count <= 256 && (1...8).contains(hosts.count) && hosts.allSatisfy { (1...255).contains($0.utf8.count) }
     }
 }
 

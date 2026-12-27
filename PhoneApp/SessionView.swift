@@ -79,7 +79,7 @@ struct SessionView: View {
             }
         }
         .onChange(of: model.hasPicture) {
-            if !didShowGestureGuide { showsGuide = true }
+            if model.hasPicture, !didShowGestureGuide { showsGuide = true }
         }
         .sheet(isPresented: $showsGuide, onDismiss: { didShowGestureGuide = true }) {
             GestureGuide(mode: model.pointerMode).presentationDetents([.medium, .large])
@@ -96,7 +96,7 @@ struct SessionView: View {
     private func resume() async {
         // The Face ID dialog itself makes the app inactive and active again.
         guard !isConfirming else { return }
-        if let leftAt, Date().timeIntervalSince(leftAt) > 60, confirmsOwner, OwnerCheck.isAvailable {
+        if let leftAt, Date().timeIntervalSince(leftAt) > 60, confirmsOwner {
             isConfirming = true
             defer { isConfirming = false }
             guard await OwnerCheck.confirm("\(mac.pairing.name)에 다시 접속합니다.") else { return dismiss() }

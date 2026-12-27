@@ -3,9 +3,9 @@ import RemoteKit
 
 /// Keeps the pairing key in a file that only this user can read.
 ///
-/// The keychain is not used because it ties access to the code signature. Without a developer
-/// certificate the signature changes with every build, and macOS would then block the app with
-/// a dialog that can only be answered in front of the Mac.
+/// Without a certificate from Apple, the keychain takes every version for another app. It would block
+/// the app after each update with a dialog that can only be answered in front of the Mac.
+/// `HostServer` accepts no connections from this Mac, because other programs of the user can read the file.
 enum PairingKeyStore {
     private static var file: URL {
         URL.applicationSupportDirectory.appending(path: "Remote Controller Host/pairing-key")

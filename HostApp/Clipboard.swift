@@ -12,16 +12,19 @@ enum Clipboard {
 
     /// Text that may be handed to the iPhone.
     static func text(from pasteboard: NSPasteboard = .general) -> String? {
+        let version = pasteboard.changeCount
         guard pasteboard.types?.contains(concealed) != true,
               let text = pasteboard.string(forType: .string),
-              !text.isEmpty, text.utf8.count <= RemoteProtocol.maxClipboardLength
+              !text.isEmpty, text.utf8.count <= RemoteProtocol.maxClipboardLength,
+              // Otherwise the text may be newer than the check for passwords.
+              pasteboard.changeCount == version
         else { return nil }
         return text
     }
 
     /// The clipboard of a locked Mac must not be readable without its password.
     static var isMacLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
+        return session["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 }

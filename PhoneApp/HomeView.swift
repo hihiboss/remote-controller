@@ -5,7 +5,10 @@ struct HomeView: View {
     let store: MacStore
     @State private var openedMac: SavedMac?
     @State private var addsMac = false
-    @State private var linkedPairing: PairingInfo?
+    @State private var scanned: PairingInfo?
+    /// Has the address of a saved Mac, but another key.
+    @State private var replacement: PairingInfo?
+    @State private var needsPasscode = false
     @State private var newVersion: AppVersion?
     @AppStorage("confirmsOwner") private var confirmsOwner = true
 
@@ -21,9 +24,9 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(isPresented: $addsMac) {
+        .sheet(isPresented: $addsMac, onDismiss: addScanned) {
             AddMacView { pairing in
-                store.add(pairing)
+                scanned = pairing
                 addsMac = false
             }
         }
@@ -34,15 +37,25 @@ struct HomeView: View {
             guard let current = AppVersion(bundle: .main), let latest = try? await Release.latest().version else { return }
             if latest > current { newVersion = latest }
         }
-        // Any website can open a link, so a linked Mac is added only after the user agrees.
-        .onOpenURL { linkedPairing = PairingInfo(url: $0) }
-        .alert("이 맥을 추가할까요?", isPresented: Binding(
-            get: { linkedPairing != nil }, set: { if !$0 { linkedPairing = nil } }
-        ), presenting: linkedPairing) { pairing in
-            Button("추가") { store.add(pairing) }
+        #if DEBUG
+        // UI tests cannot scan a QR code.
+        .onAppear {
+            scanned = ProcessInfo.processInfo.environment["PAIRING_LINK"]
+                .flatMap(URL.init(string:)).flatMap(PairingInfo.init(url:))
+            addScanned()
+        }
+        #endif
+        .alert("등록된 맥의 키를 바꿀까요?", isPresented: Binding(
+            get: { replacement != nil }, set: { if !$0 { replacement = nil } }
+        ), presenting: replacement) { pairing in
+            Button("바꾸기") { confirmed("등록된 맥의 키를 바꿉니다.") { store.add(pairing) } }
             Button("취소", role: .cancel) {}
         } message: { pairing in
-            Text("\(pairing.name)\n\(pairing.hosts.joined(separator: ", "))\n\n직접 만든 연결 링크일 때만 추가하세요.")
+            Text("QR 코드의 키가 이미 등록된 맥(\(store.conflict(with: pairing)?.pairing.name ?? ""))의 키와 다릅니다. 그 맥에서 페어링을 초기화했을 때만 바꾸세요.")
+        }
+        .alert("iPhone 암호가 필요합니다", isPresented: $needsPasscode) {
+        } message: {
+            Text("다른 사람이 맥에 접속하지 못하도록 iPhone 설정에서 암호를 만든 뒤 다시 시도하세요.")
         }
     }
 
@@ -51,12 +64,10 @@ struct HomeView: View {
             Section {
                 ForEach(store.macs) { mac in macRow(mac) }
             }
-            if OwnerCheck.isAvailable {
-                Section {
-                    Toggle("접속할 때 Face ID 확인", isOn: Binding(get: { confirmsOwner }, set: setConfirmsOwner))
-                } footer: {
-                    Text("Face ID를 쓸 수 없으면 iPhone 암호로 확인합니다.")
-                }
+            Section {
+                Toggle("접속할 때 Face ID 확인", isOn: Binding(get: { confirmsOwner }, set: setConfirmsOwner))
+            } footer: {
+                Text("Face ID를 쓸 수 없으면 iPhone 암호로 확인합니다.")
             }
             if let newVersion {
                 Section {
@@ -92,18 +103,26 @@ struct HomeView: View {
     }
 
     private func open(_ mac: SavedMac) {
-        guard confirmsOwner, OwnerCheck.isAvailable else { return openedMac = mac }
-        Task {
-            if await OwnerCheck.confirm("\(mac.pairing.name)에 접속합니다.") { openedMac = mac }
-        }
+        confirmed("\(mac.pairing.name)에 접속합니다.") { openedMac = mac }
+    }
+
+    private func addScanned() {
+        guard let pairing = scanned else { return }
+        scanned = nil
+        if store.conflict(with: pairing) == nil { store.add(pairing) } else { replacement = pairing }
     }
 
     /// Turning the check off needs the owner as well. Otherwise anyone holding the iPhone could skip it.
     private func setConfirmsOwner(_ isOn: Bool) {
         guard !isOn else { return confirmsOwner = true }
-        Task {
-            if await OwnerCheck.confirm("접속할 때 확인하지 않도록 바꿉니다.") { confirmsOwner = false }
-        }
+        confirmed("접속할 때 확인하지 않도록 바꿉니다.") { confirmsOwner = false }
+    }
+
+    /// Continues after Face ID or the passcode, unless the user has turned the check off.
+    private func confirmed(_ reason: String, _ action: @escaping () -> Void) {
+        guard confirmsOwner else { return action() }
+        guard OwnerCheck.isAvailable else { return needsPasscode = true }
+        Task { if await OwnerCheck.confirm(reason) { action() } }
     }
 
     private var emptyState: some View {

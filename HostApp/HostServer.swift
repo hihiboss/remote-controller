@@ -42,7 +42,8 @@ final class HostServer: @unchecked Sendable {
 
     func start(key: Data, allowsLAN: Bool) {
         queue.async {
-            if self.key != key { self.dropConnections() }
+            // Connections stay open when their listener closes.
+            if self.key != key || self.allowsLAN && !allowsLAN { self.dropConnections() }
             self.key = key
             self.allowsLAN = allowsLAN
             self.closeListener()
@@ -99,7 +100,10 @@ final class HostServer: @unchecked Sendable {
             // connection fail with EADDRINUSE on macOS 26.
             if case .interface(let interface) = wanted { parameters.requiredInterface = interface }
             let listener = try NWListener(using: parameters, on: port)
-            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
+                guard let self, let listener, self.listener === listener else { return connection.cancel() }
+                self.accept(connection)
+            }
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 guard let self, let listener, self.listener === listener else { return }
                 switch state {
@@ -139,7 +143,11 @@ final class HostServer: @unchecked Sendable {
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
-        guard pending.count < Self.maxPendingChannels else { return connection.cancel() }
+        // Other programs of this user can read the pairing key. They must not see and control the Mac
+        // with the permissions of this app.
+        guard NetworkAddresses.isOtherDevice(connection.endpoint) else { return connection.cancel() }
+        // The iPhone finishes its handshake at once. Connections that only wait must not keep it out.
+        if pending.count >= Self.maxPendingChannels { pending[0].close() }
         let channel = MessageChannel(
             connection: connection, queue: queue, maxMessageLength: RemoteProtocol.maxClientMessageLength
         )

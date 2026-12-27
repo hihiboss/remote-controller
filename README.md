@@ -35,7 +35,7 @@ Tailscale 없이 같은 Wi-Fi에서만 쓰려면 맥 앱에서 **같은 네트�
 
 ## 업데이트
 
-맥 앱은 6시간마다 [GitHub 릴리즈](https://github.com/hihiboss/remote-controller/releases)를 확인합니다. 새 버전이 있으면 iPhone이 연결되어 있지 않을 때 설치하고 다시 열립니다. 권한과 페어링은 그대로 남습니다. 새 버전이 열리지 않으면 이전 버전으로 되돌아갑니다. 맥 앱 창에서 **자동으로 업데이트**를 끄면 직접 확인하고 설치할 수 있습니다.
+맥 앱은 1시간마다 [GitHub 릴리즈](https://github.com/hihiboss/remote-controller/releases)를 확인합니다. 새 버전이 있으면 iPhone이 연결되어 있지 않을 때 설치하고 다시 열립니다. 권한과 페어링은 그대로 남습니다. 새 버전이 열리지 않으면 이전 버전으로 되돌아갑니다. 맥 앱 창에서 **자동으로 업데이트**를 끄면 직접 확인하고 설치할 수 있습니다.
 
 iPhone 앱은 스스로 업데이트할 수 없습니다. iOS는 App Store 밖에서 설치한 앱이 자신을 교체하는 것을 허용하지 않습니다. 새 버전이 나오면 첫 화면에 안내가 표시됩니다. Xcode가 있는 맥에서 `git pull`로 최신 코드를 받고 `Scripts/install-iphone-app.sh`를 다시 실행합니다. 등록한 맥은 그대로 남습니다.
 
@@ -76,11 +76,13 @@ iPhone 앱은 스스로 업데이트할 수 없습니다. iOS는 App Store 밖�
 ## 보안
 
 - 통신은 TLS 1.2(ECDHE-PSK, ChaCha20-Poly1305)로 암호화합니다. QR 코드에 든 256비트 키가 없으면 연결되지 않습니다.
-- 맥 앱은 기본적으로 Tailscale 인터페이스의 47800 포트에서만 접속을 받습니다.
-- 키는 맥에서 `~/Library/Application Support/Remote Controller Host/pairing-key`(본인만 읽기 가능)에, iPhone에서는 키체인에 저장됩니다.
+- QR 코드를 본 사람은 맥을 조작할 수 있습니다. QR 코드를 사진으로 남기거나 공유하지 마세요.
+- 맥 앱은 기본적으로 Tailscale 인터페이스의 47800 포트에서만 접속을 받습니다. 이 맥 안에서 시작한 접속은 항상 거절합니다.
+- 키는 맥에서 `~/Library/Application Support/Remote Controller Host/pairing-key`에, iPhone에서는 키체인에 저장됩니다. 맥의 파일은 다른 사용자가 읽을 수 없지만, 본인 계정으로 실행되는 프로그램은 읽을 수 있습니다. 맥에 악성 프로그램이 있었다면 제거한 뒤 맥 앱에서 **페어링 초기화**를 누르세요.
 - iPhone을 잃어버리면 맥 앱에서 **페어링 초기화**를 누르세요. 기존 iPhone의 접속이 모두 차단됩니다.
-- iPhone 앱은 접속할 때, 그리고 60초 넘게 다른 앱에 있다가 돌아올 때 Face ID를 확인합니다. 첫 화면에서 끌 수 있으며, 끌 때도 인증이 필요합니다.
+- iPhone 앱은 접속할 때, 등록된 맥의 키를 바꿀 때, 그리고 60초 넘게 다른 앱에 있다가 돌아올 때 Face ID나 iPhone 암호로 본인인지 확인합니다. 암호가 없는 iPhone에서는 접속할 수 없습니다. 이 확인은 첫 화면에서 끌 수 있으며, 끌 때도 인증이 필요합니다.
 - 클립보드는 자동으로 동기화하지 않습니다. 맥이 잠겨 있거나 암호 관리자가 비밀로 표시한 내용은 iPhone으로 보내지 않습니다.
+- 맥 앱은 전용 키로 서명한 업데이트만 설치합니다. GitHub 계정이나 네트워크가 공격당해도 다른 앱으로 바뀌지 않습니다.
 
 ## 알아둘 점
 
@@ -119,10 +121,9 @@ xcodebuild test -project RemoteController.xcodeproj -scheme RemoteController \
 
 # 맥 앱의 자동 업데이트 (시험용 앱을 잠깐 설치하고 지움)
 Scripts/test-update.sh
-
-# 실행 중인 맥 앱에 실제로 연결 (포인터가 움직임)
-Scripts/run-connection-test.sh
 ```
+
+맥 앱은 같은 맥에서 시작한 접속을 거절하므로, 실제 맥 앱에 연결하는 시험은 iPhone으로 합니다.
 
 ### 릴리즈
 

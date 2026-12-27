@@ -11,8 +11,7 @@ final class InputTests: XCTestCase {
         continueAfterFailure = false
         mac = try FakeMac()
         app = XCUIApplication()
-        app.launchArguments = ["-didShowGestureGuide", "YES", "-pointerMode", "trackpad", "-confirmsOwner", "NO"]
-        app.launch()
+        launch(confirmsOwner: false)
     }
 
     func testGestures() throws {
@@ -140,6 +139,14 @@ final class InputTests: XCTestCase {
         XCTAssertEqual(mac.takeInput(), [.copySelection])
         choose("iPhone에서 붙여넣기")
         XCTAssertEqual(mac.nextInput(), [.paste("맥에서 복사한 글")])
+    }
+
+    func testClipboardNeedsARequest() throws {
+        _ = openSession()
+        mac.sendClipboard("요청하지 않은 글")
+        XCTAssertFalse(app.staticTexts["iPhone에 복사했습니다: 요청하지 않은 글"].waitForExistence(timeout: 2))
+        choose("iPhone에서 붙여넣기")
+        XCTAssertNotEqual(mac.nextInput(), [.paste("요청하지 않은 글")])
     }
 
     func testComposer() throws {
@@ -274,18 +281,15 @@ final class InputTests: XCTestCase {
     }
 
     func testFaceIDProtectsTheMac() throws {
+        add(mac.link())
         SimulatedFaceID.setEnrolled(true)
         defer { SimulatedFaceID.setEnrolled(false) }
-        app.launchArguments = ["-didShowGestureGuide", "YES", "-pointerMode", "trackpad", "-confirmsOwner", "YES"]
-        app.launch()
-        app.open(mac.link())
-        app.alerts.buttons["추가"].tap()
+        launch(confirmsOwner: true)
         XCTAssertTrue(app.switches["접속할 때 Face ID 확인"].waitForExistence(timeout: 5))
         capture("home")
-        let cell = app.cells.containing(.staticText, identifier: "Fake Mac").firstMatch
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-        cell.tap()
+        savedMac.tap()
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN {'허용', 'Allow', 'OK', '확인'}")).firstMatch
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         sleep(2)
@@ -296,7 +300,7 @@ final class InputTests: XCTestCase {
         system.buttons.matching(NSPredicate(format: "label IN {'취소', 'Cancel'}")).firstMatch.tap()
         XCTAssertFalse(app.buttons["연결 종료"].waitForExistence(timeout: 2))
 
-        cell.tap()
+        savedMac.tap()
         sleep(2)
         SimulatedFaceID.present(matching: true)
         XCTAssertTrue(app.buttons["연결 종료"].waitForExistence(timeout: 5))
@@ -319,9 +323,49 @@ final class InputTests: XCTestCase {
             screen.tap()
             XCTAssertEqual(mac.takeInput(), click(.left))
         }
+
+        // Another key for the same address could belong to another Mac.
+        launch(confirmsOwner: true, scanned: mac.link(key: SecureTransport.makeKey()))
+        XCTAssertTrue(app.alerts["등록된 맥의 키를 바꿀까요?"].waitForExistence(timeout: 5))
+        capture("replace")
+        app.alerts.buttons["바꾸기"].tap()
+        sleep(2)
+        SimulatedFaceID.present(matching: false)
+        sleep(2)
+        system.buttons.matching(NSPredicate(format: "label IN {'취소', 'Cancel'}")).firstMatch.tap()
+        launch(confirmsOwner: false)
+        savedMac.tap()
+        XCTAssertTrue(app.staticTexts["Fake Mac에 연결하는 중"].waitForNonExistence(timeout: 10))
+        screen.tap()
+        XCTAssertEqual(mac.takeInput(), click(.left), "The saved key must stay")
+    }
+
+    func testMacStaysClosedWithoutPasscode() throws {
+        add(mac.link())
+        launch(confirmsOwner: true, hasNoPasscode: true)
+        savedMac.tap()
+        XCTAssertTrue(app.alerts["iPhone 암호가 필요합니다"].waitForExistence(timeout: 5))
+        capture("passcode")
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertFalse(app.buttons["연결 종료"].waitForExistence(timeout: 2))
+        XCTAssertEqual(mac.connections, 0)
     }
 
     // MARK: Helpers
+
+    /// `scanned` stands in for a QR code, which the simulator cannot scan.
+    private func launch(confirmsOwner: Bool, hasNoPasscode: Bool = false, scanned: URL? = nil) {
+        app.launchArguments = [
+            "-didShowGestureGuide", "YES", "-pointerMode", "trackpad", "-confirmsOwner", confirmsOwner ? "YES" : "NO",
+            "-hasNoPasscode", hasNoPasscode ? "YES" : "NO",
+        ]
+        app.launchEnvironment["PAIRING_LINK"] = scanned?.absoluteString
+        app.launch()
+    }
+
+    private var savedMac: XCUIElement {
+        app.cells.containing(.staticText, identifier: "Fake Mac").firstMatch
+    }
 
     private func choose(_ item: String) {
         app.buttons["더 보기"].tap()
@@ -337,12 +381,17 @@ final class InputTests: XCTestCase {
         return app.otherElements["맥 화면"]
     }
 
+    private func add(_ link: URL) {
+        launch(confirmsOwner: false, scanned: link)
+        // The simulator still knows the fake Mac of the previous test, which had another key.
+        let replace = app.alerts.buttons["바꾸기"]
+        if replace.waitForExistence(timeout: 2) { replace.tap() }
+        XCTAssertTrue(savedMac.waitForExistence(timeout: 5))
+    }
+
     private func open(_ link: URL) {
-        app.open(link)
-        app.alerts.buttons["추가"].tap()
-        let cell = app.cells.containing(.staticText, identifier: "Fake Mac").firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 5))
-        cell.tap()
+        add(link)
+        savedMac.tap()
         XCTAssertTrue(app.buttons["연결 종료"].waitForExistence(timeout: 5))
     }
 
