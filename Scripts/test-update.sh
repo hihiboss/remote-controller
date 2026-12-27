@@ -38,11 +38,12 @@ release() {
 
 # expect <folder name> <tag> <text in the log> <version afterwards> <restarted: yes or no>
 expect() {
-    local base="file://$folder/$1/RemoteControllerHost.zip" start before after version restarted=yes
+    local start before after version restarted=yes
     stop
-    echo '{"tag_name": "'"$2"'", "assets": [
-        {"name": "RemoteControllerHost.zip", "browser_download_url": "'"$base"'"},
-        {"name": "RemoteControllerHost.zip.sig", "browser_download_url": "'"$base"'.sig"}]}' > "$folder/latest.json"
+    # The same layout as on GitHub.
+    mkdir -p "$folder/releases/download"
+    ln -sfn "$folder/$1" "$folder/releases/download/$2"
+    defaults write "$id" releasePage "file://$folder/releases/tag/$2"
     start="$(date "+%Y-%m-%d %H:%M:%S")"
     open -g "$app"
     before="$(running)"
@@ -83,7 +84,6 @@ release unstable 2.0.5 own
 release protocol 3.0.0 own
 
 defaults write "$id" isSharing -bool NO
-defaults write "$id" releaseFeed "file://$folder/latest.json"
 defaults write "$id" pairingKeyFile "$folder/pairing-key"
 ditto "$folder/current/Remote Controller Host.app" "$app"
 

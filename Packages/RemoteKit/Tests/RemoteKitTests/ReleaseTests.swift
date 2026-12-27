@@ -18,15 +18,15 @@ import Testing
         #expect(sorted.shuffled().sorted() == sorted)
     }
 
-    /// Shortened answer of https://api.github.com/repos/OWNER/REPO/releases/latest
-    @Test func readsGitHubAnswer() throws {
-        let json = """
-        {"tag_name": "v2.1.0", "name": "2.1.0", "draft": false, "assets": [
-            {"name": "App.zip", "size": 3, "browser_download_url": "https://example.com/v2.1.0/App.zip"}
-        ]}
-        """
-        #expect(try Release(json: Data(json.utf8)).version == AppVersion("2.1.0"))
-        #expect(throws: (any Error).self) { try Release(json: Data(#"{"tag_name": "nightly", "assets": []}"#.utf8)) }
-        #expect(throws: (any Error).self) { try Release(json: Data(#"{"message": "Not Found"}"#.utf8)) }
+    @Test func readsTheReleasePage() throws {
+        let release = try Release(page: URL(string: "https://github.com/OWNER/REPO/releases/tag/v2.1.0")!)
+        #expect(release.version == AppVersion("2.1.0"))
+        #expect(release.folder.absoluteString == "https://github.com/OWNER/REPO/releases/download/v2.1.0")
+    }
+
+    /// GitHub shows the list when there is no release, and its login page when the repository is private.
+    @Test(arguments: ["https://github.com/OWNER/REPO/releases", "https://github.com/login", "https://github.com"])
+    func rejectsOtherPages(_ page: String) {
+        #expect(throws: (any Error).self) { try Release(page: URL(string: page)!) }
     }
 }

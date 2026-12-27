@@ -32,42 +32,48 @@ public struct AppVersion: Comparable, CustomStringConvertible, Sendable {
 /// The newest release on GitHub.
 public struct Release: Sendable {
     public let version: AppVersion
-    private let files: [String: URL]
+    /// Contains the files of the release.
+    let folder: URL
 
-    init(json: Data) throws {
-        struct Response: Decodable {
-            struct Asset: Decodable {
-                let name: String
-                let browserDownloadUrl: URL
-            }
-            let tagName: String
-            let assets: [Asset]
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let response = try decoder.decode(Response.self, from: json)
-        guard let version = AppVersion(response.tagName) else { throw CocoaError(.coderReadCorrupt) }
+    /// Keeps no cookies, which would let GitHub recognize the device.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Takes the page of a release, such as https://github.com/OWNER/REPO/releases/tag/v2.1.0.
+    init(page: URL) throws {
+        let tag = page.lastPathComponent
+        guard let version = AppVersion(tag) else { throw URLError(.badServerResponse) }
         self.version = version
-        files = response.assets.reduce(into: [:]) { $0[$1.name] = $1.browserDownloadUrl }
+        folder = page.deletingLastPathComponent().deletingLastPathComponent().appending(path: "download/\(tag)")
     }
 
     public static func latest() async throws -> Release {
-        var feed = URL(string: "https://api.github.com/repos/hihiboss/remote-controller/releases/latest")!
         #if DEBUG
-        // Scripts/test-update.sh puts a file in place of GitHub.
-        if let test = UserDefaults.standard.string(forKey: "releaseFeed").flatMap(URL.init(string:)) { feed = test }
+        // Scripts/test-update.sh uses a folder in place of GitHub.
+        if let test = UserDefaults.standard.string(forKey: "releasePage").flatMap(URL.init(string:)) {
+            return try Release(page: test)
+        }
         #endif
-        return try await Release(json: load(feed, limit: 1_000_000))
-    }
-
-    public func download(_ name: String, limit: Int) async throws -> Data {
-        guard let url = files[name] else { throw URLError(.fileDoesNotExist) }
-        return try await Self.load(url, limit: limit)
+        // GitHub redirects this address to the page of the newest release. Its API would name the version as well,
+        // but it only answers 60 requests an hour for everyone behind the same router.
+        var request = URLRequest(
+            url: URL(string: "https://github.com/hihiboss/remote-controller/releases/latest")!,
+            cachePolicy: .reloadIgnoringLocalCacheData
+        )
+        request.httpMethod = "HEAD"
+        let (body, response) = try await session.bytes(for: request)
+        body.task.cancel()
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let page = response.url
+        else { throw URLError(.badServerResponse) }
+        return try Release(page: page)
     }
 
     /// The content is not checked yet and must not fill the memory.
-    private static func load(_ url: URL, limit: Int) async throws -> Data {
-        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+    public func download(_ name: String, limit: Int) async throws -> Data {
+        let (bytes, response) = try await Self.session.bytes(from: folder.appending(path: name))
         if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw URLError(.badServerResponse) }
         var data = Data()
         for try await byte in bytes {
