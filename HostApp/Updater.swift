@@ -37,9 +37,10 @@ final class Updater {
     /// Builds from source are not signed with a certificate and cannot be updated.
     var isSupported: Bool { signer != nil && current != nil }
 
-    @ObservationIgnored var isInUse: () -> Bool = { false }
+    @ObservationIgnored var abilities: () -> Abilities = { [] }
     /// Both versions run for a moment during the update, but only one can listen for the iPhone.
-    @ObservationIgnored var pauseSharing: () async -> Void = {}
+    /// Returns `false` while an iPhone is connected.
+    @ObservationIgnored var pauseSharing: () async -> Bool = { true }
     @ObservationIgnored var resumeSharing: () -> Void = {}
 
     @ObservationIgnored private let signer = Signer()
@@ -103,23 +104,31 @@ final class Updater {
         let folder = try FileManager.default.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true
         )
-        defer { try? FileManager.default.removeItem(at: folder) }
+        var holdsOnlyGoodCopy = false
+        defer { if !holdsOnlyGoodCopy { try? FileManager.default.removeItem(at: folder) } }
         let newApp = try await Self.fetch(release, into: folder, signer: signer)
 
-        while isInUse() {
+        var needed = abilities()
+        while true {
+            guard isAutomatic || isRequested else { return offer(release) }
+            if await pauseSharing() { break }
             status = .waiting(release.version)
             try await Task.sleep(for: .seconds(15))
+            needed = abilities()
         }
-        guard isAutomatic || isRequested else { return offer(release) }
         status = .installing(release.version)
-
-        await pauseSharing()
         do {
+            // Checked right before its use, because the wait may have taken hours.
+            // The tag has no signature. An old app under a new tag must not bring back fixed problems.
+            guard signer.signed(newApp), Bundle(url: newApp).flatMap(AppVersion.init) == release.version
+            else { throw UpdateError.untrusted }
             try Self.exchange(app, newApp)
             do {
-                try await Self.open(app)
+                try await Successor().open(app, needed: needed)
             } catch {
+                holdsOnlyGoodCopy = true
                 try Self.exchange(app, newApp)
+                holdsOnlyGoodCopy = false
                 throw error
             }
         } catch {
@@ -133,21 +142,17 @@ final class Updater {
 
     /// Downloads and unpacks the app.
     private nonisolated static func fetch(_ release: Release, into folder: URL, signer: Signer) async throws -> URL {
-        let archive = folder.appending(path: "RemoteControllerHost.zip")
-        let signature = folder.appending(path: "RemoteControllerHost.zip.sig")
-        try await release.download(archive.lastPathComponent, to: archive)
-        try await release.download(signature.lastPathComponent, to: signature)
+        let archive = try await release.download("RemoteControllerHost.zip", limit: 100_000_000)
+        let signature = try await release.download("RemoteControllerHost.zip.sig", limit: 1_000)
         // Checked first, so that a crafted archive never reaches `ditto`.
         guard signer.signed(archive, signature: signature) else { throw UpdateError.untrusted }
 
-        let ditto = try Process.run(URL(filePath: "/usr/bin/ditto"), arguments: ["-xk", archive.path, folder.path])
+        let file = folder.appending(path: "app.zip")
+        try archive.write(to: file)
+        let ditto = try Process.run(URL(filePath: "/usr/bin/ditto"), arguments: ["-xk", file.path, folder.path])
         ditto.waitUntilExit()
-
-        let app = folder.appending(path: "Remote Controller Host.app")
-        // The tag has no signature. An old app under a new tag must not bring back fixed problems.
-        guard signer.signed(app), let version = Bundle(url: app).flatMap(AppVersion.init), version == release.version
-        else { throw UpdateError.untrusted }
-        return app
+        guard ditto.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+        return folder.appending(path: "Remote Controller Host.app")
     }
 
     /// Both paths change places in one step, so the Mac never ends up without the app.
@@ -156,28 +161,87 @@ final class Updater {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
+}
 
-    /// Opens the new version next to this one and makes sure that it keeps running.
-    private static func open(_ app: URL) async throws {
+/// What the app can do for the iPhone at the moment. An update must not lose any of it.
+struct Abilities: OptionSet {
+    let rawValue: Int
+    static let listening = Abilities(rawValue: 1)
+    static let showingScreen = Abilities(rawValue: 2)
+    static let controlling = Abilities(rawValue: 4)
+
+    fileprivate static let announcement = Notification.Name("com.junhuikim.remotecontroller.host.abilities")
+
+    /// Tells the previous version, which may have just started this one, that it can quit.
+    /// Installed versions rely on this format.
+    func announce() {
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.announcement, object: "\(ProcessInfo.processInfo.processIdentifier) \(rawValue)", userInfo: nil,
+            deliverImmediately: true
+        )
+    }
+}
+
+/// Opens the new version next to this one and watches it until it can take over.
+@MainActor
+private final class Successor {
+    private var instance: NSRunningApplication?
+    private var failure: Error?
+    private var announced: [pid_t: Abilities] = [:]
+    private var isAbandoned = false
+
+    func open(_ app: URL, needed: Abilities) async throws {
+        let center = DistributedNotificationCenter.default()
+        let observer = center.addObserver(forName: Abilities.announcement, object: nil, queue: .main) { [weak self] in
+            let numbers = ($0.object as? String ?? "").split(separator: " ").compactMap { Int32($0) }
+            guard numbers.count == 2 else { return }
+            MainActor.assumeIsolated { self?.announced[numbers[0]] = Abilities(rawValue: Int(numbers[1])) }
+        }
+        defer { center.removeObserver(observer) }
+
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
-        let newInstance = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
-        for _ in 0..<10 {
-            try await Task.sleep(for: .milliseconds(500))
-            if newInstance.isTerminated { throw UpdateError.doesNotStart }
+        // Nobody may be there to answer.
+        configuration.promptsUserIfNeeded = false
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration) { instance, error in
+            DispatchQueue.main.async { self.didOpen(instance, error) }
         }
+
+        do {
+            for halfSeconds in 1...60 {
+                try await Task.sleep(for: .milliseconds(500))
+                if let failure { throw failure }
+                guard let instance else { continue }
+                if instance.isTerminated { throw UpdateError.doesNotStart }
+                // Also catches a version that breaks down in the first seconds.
+                if halfSeconds >= 10, announced[instance.processIdentifier]?.isSuperset(of: needed) == true { return }
+            }
+            throw instance == nil ? UpdateError.doesNotStart : UpdateError.losesAbilities
+        } catch {
+            isAbandoned = true
+            instance?.forceTerminate()
+            throw error
+        }
+    }
+
+    private func didOpen(_ instance: NSRunningApplication?, _ error: Error?) {
+        self.instance = instance
+        if instance == nil { failure = error ?? UpdateError.doesNotStart }
+        if isAbandoned { instance?.forceTerminate() }
     }
 }
 
 private enum UpdateError: LocalizedError {
     case untrusted
     case doesNotStart
+    case losesAbilities
 
     var errorDescription: String? {
         switch self {
         case .untrusted: "서명이 이 앱과 다르거나 파일이 손상되어 설치하지 않았습니다."
         case .doesNotStart: "새 버전이 열리지 않아 이전 버전으로 되돌렸습니다."
+        case .losesAbilities: "새 버전에서 접속이나 권한이 유지되지 않아 이전 버전으로 되돌렸습니다."
         }
     }
 }
@@ -203,13 +267,8 @@ private struct Signer {
         self.requirement = requirement
     }
 
-    func signed(_ file: URL, signature: URL) -> Bool {
-        guard let content = try? Data(contentsOf: file, options: .mappedIfSafe),
-              let signature = try? Data(contentsOf: signature)
-        else { return false }
-        return SecKeyVerifySignature(
-            key, .rsaSignatureMessagePKCS1v15SHA256, content as CFData, signature as CFData, nil
-        )
+    func signed(_ file: Data, signature: Data) -> Bool {
+        SecKeyVerifySignature(key, .rsaSignatureMessagePKCS1v15SHA256, file as CFData, signature as CFData, nil)
     }
 
     func signed(_ app: URL) -> Bool {

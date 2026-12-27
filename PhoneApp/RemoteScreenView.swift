@@ -49,7 +49,7 @@ final class RemoteScreenView: UIView {
         videoLayer.videoGravity = .resize
         layer.addSublayer(videoLayer)
         addGestures()
-        model.onFrame = { [weak self] in self?.show($0) }
+        model.onFrame = { [weak self] in self?.show($0) ?? false }
     }
 
     @available(*, unavailable)
@@ -93,16 +93,20 @@ final class RemoteScreenView: UIView {
         CATransaction.commit()
     }
 
-    private func show(_ frame: VideoFrame) {
+    /// Returns whether the frame could be shown.
+    private func show(_ frame: VideoFrame) -> Bool {
         let renderer = videoLayer.sampleBufferRenderer
+        // A new connection starts over. Until its first keyframe, the last picture stays behind the status message.
+        if !model.hasPicture { builder = VideoSampleBuilder() }
         if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
             renderer.flush()
             if !frame.isKeyframe {
                 model.send(.requestKeyframe)
-                return
+                return false
             }
         }
-        if let sample = builder.sampleBuffer(for: frame) { renderer.enqueue(sample) }
+        guard let sample = builder.sampleBuffer(for: frame) else { return false }
+        renderer.enqueue(sample)
 
         if frame.pointer != pointer, frame.pointer.x.isFinite, frame.pointer.y.isFinite {
             pointer = frame.pointer
@@ -111,6 +115,7 @@ final class RemoteScreenView: UIView {
                 layoutVideo()
             }
         }
+        return true
     }
 
     // MARK: Gestures

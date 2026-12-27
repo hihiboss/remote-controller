@@ -26,8 +26,9 @@ enum NetworkAddresses {
     /// Whether a connection comes from another device. The server only uses IPv4.
     static func isOtherDevice(_ endpoint: NWEndpoint) -> Bool {
         guard case .hostPort(.ipv4(let address), _) = endpoint else { return false }
+        let own = interfaces()
         // `isLoopback` only knows 127.0.0.1.
-        return address.rawValue[0] != 127 && !interfaces().contains { $0.address.rawValue == address.rawValue }
+        return !own.isEmpty && address.rawValue[0] != 127 && !own.contains { $0.address.rawValue == address.rawValue }
     }
 
     static func localHostName() -> String? {

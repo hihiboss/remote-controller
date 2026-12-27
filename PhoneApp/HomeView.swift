@@ -98,7 +98,11 @@ struct HomeView: View {
         }
         .tint(.primary)
         .swipeActions {
-            Button("삭제", systemImage: "trash", role: .destructive) { store.remove(mac.id) }
+            // Otherwise anyone holding the iPhone could put another Mac in its place.
+            Button("삭제", systemImage: "trash") {
+                confirmed("\(mac.pairing.name)의 등록을 지웁니다.") { store.remove(mac.id) }
+            }
+            .tint(.red)
         }
     }
 
@@ -109,7 +113,8 @@ struct HomeView: View {
     private func addScanned() {
         guard let pairing = scanned else { return }
         scanned = nil
-        if store.conflict(with: pairing) == nil { store.add(pairing) } else { replacement = pairing }
+        guard store.conflict(with: pairing) == nil else { return replacement = pairing }
+        confirmed("맥을 등록합니다.") { store.add(pairing) }
     }
 
     /// Turning the check off needs the owner as well. Otherwise anyone holding the iPhone could skip it.

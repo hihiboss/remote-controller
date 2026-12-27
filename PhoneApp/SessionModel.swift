@@ -44,7 +44,7 @@ final class SessionModel {
         }
     }
 
-    @ObservationIgnored var onFrame: ((VideoFrame) -> Void)?
+    @ObservationIgnored var onFrame: ((VideoFrame) -> Bool)?
     /// Makes the iPhone keyboard forget the syllable it is composing. The Hangul keyboard replaces the
     /// previous syllable while typing, which would delete the wrong text once the Mac's cursor has moved.
     @ObservationIgnored var endComposition: (() -> Void)?
@@ -55,8 +55,8 @@ final class SessionModel {
     @ObservationIgnored private var player: AudioPlayer?
     @ObservationIgnored private var noticeTimer: Task<Void, Never>?
     @ObservationIgnored private var averageLatency: TimeInterval?
-    /// The Mac may only fill the iPhone clipboard as an answer.
-    @ObservationIgnored private var isCopying = false
+    /// The Mac may only fill the iPhone clipboard as an answer to a recent request.
+    @ObservationIgnored private var copyRequest: Date?
 
     init(mac: SavedMac, store: MacStore) {
         macID = mac.id
@@ -81,8 +81,7 @@ final class SessionModel {
         connection.onAudio = { [weak self] in self?.player?.play($0) }
         connection.onLatency = { [weak self] in self?.updateLatency($0) }
         connection.onFrame = { [weak self] frame in
-            self?.hasPicture = true
-            self?.onFrame?(frame)
+            if self?.onFrame?(frame) == true { self?.hasPicture = true }
         }
         connection.onFailure = { [weak self] failure in self?.connectionFailed(failure) }
         connection.start()
@@ -93,7 +92,7 @@ final class SessionModel {
         connection?.cancel()
         connection = nil
         modifiers = []
-        isCopying = false
+        copyRequest = nil
         hasPicture = false
         updateLatency(nil)
         if phase == .connected { phase = .reconnecting }
@@ -113,6 +112,8 @@ final class SessionModel {
     func type(_ text: String) {
         if !modifiers.isEmpty, text.count == 1, let key = KeyMap.key(for: text.first!) {
             press(key.code, extra: key.shift ? .shift : [])
+        } else if text.utf8.count > RemoteProtocol.maxTypedLength {
+            paste(text)
         } else {
             send(.text(text))
             modifiers = []
@@ -177,7 +178,8 @@ final class SessionModel {
 
     func copyFromMac() {
         endComposition?()
-        isCopying = true
+        guard phase == .connected else { return }
+        copyRequest = Date()
         send(.copySelection)
     }
 
@@ -205,8 +207,8 @@ final class SessionModel {
         case .pong:
             break
         case .clipboard(let text):
-            guard isCopying else { break }
-            isCopying = false
+            guard let copyRequest, Date().timeIntervalSince(copyRequest) < 10 else { break }
+            self.copyRequest = nil
             guard let text, text.utf8.count <= RemoteProtocol.maxClipboardLength else {
                 return show("가져올 텍스트가 없습니다. 맥이 잠겨 있으면 가져올 수 없습니다.")
             }
@@ -220,7 +222,7 @@ final class SessionModel {
         connection = nil
         issue = nil
         modifiers = []
-        isCopying = false
+        copyRequest = nil
         hasPicture = false
         updateLatency(nil)
         isRefused = failure == .refused

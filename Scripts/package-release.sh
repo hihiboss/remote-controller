@@ -9,7 +9,8 @@ keychain="$folder/release.keychain-db"
 password="$(uuidgen)"
 others=()
 while IFS= read -r path; do others+=("$path"); done < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
-trap 'security list-keychains -d user -s "${others[@]}"; security delete-keychain "$keychain"; rm -rf "$folder"' EXIT
+# Deleting the keychain also takes it off the search list.
+trap 'security delete-keychain "$keychain" || true; rm -rf "$folder"' EXIT
 
 security create-keychain -p "$password" "$keychain"
 security unlock-keychain -p "$password" "$keychain"

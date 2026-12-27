@@ -8,12 +8,21 @@ import RemoteKit
 /// `HostServer` accepts no connections from this Mac, because other programs of the user can read the file.
 enum PairingKeyStore {
     private static var file: URL {
-        URL.applicationSupportDirectory.appending(path: "Remote Controller Host/pairing-key")
+        #if DEBUG
+        // Scripts/test-update.sh must not touch the key of the installed app.
+        if let test = UserDefaults.standard.string(forKey: "pairingKeyFile") { return URL(filePath: test) }
+        #endif
+        return URL.applicationSupportDirectory.appending(path: "Remote Controller Host/pairing-key")
     }
 
+    /// Creates a key only when there is none. Replacing one that cannot be read would lock out the iPhone.
     static func load() throws -> Data {
-        if let key = try? Data(contentsOf: file), key.count == SecureTransport.keyLength { return key }
-        return try replace()
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: file.path) else { return try replace() }
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        let key = try Data(contentsOf: file)
+        guard key.count == SecureTransport.keyLength else { throw CocoaError(.fileReadCorruptFile) }
+        return key
     }
 
     static func replace() throws -> Data {

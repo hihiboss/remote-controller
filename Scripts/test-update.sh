@@ -29,6 +29,10 @@ release() {
     if [ "$1" = broken ]; then
         echo 'int main() { return 1; }' | xcrun clang -x c - -o "$new/Contents/MacOS/Remote Controller Host"
     fi
+    if [ "$1" = silent ]; then
+        printf '#include <unistd.h>\nint main() { return sleep(600); }' |
+            xcrun clang -x c - -o "$new/Contents/MacOS/Remote Controller Host"
+    fi
     Scripts/package-release.sh "$folder/$3.pem" "$new" "$folder/$1"
 }
 
@@ -42,7 +46,7 @@ expect() {
     start="$(date "+%Y-%m-%d %H:%M:%S")"
     open -g "$app"
     before="$(running)"
-    for _ in $(seq 30); do
+    for _ in $(seq 60); do
         sleep 1
         /usr/bin/log show --start "$start" --style compact \
             --predicate "category == 'update' AND processImagePath CONTAINS 'Update Test.app'" > "$folder/log"
@@ -64,10 +68,12 @@ release current 2.0.0 own
 release newer 2.0.1 own
 release foreign 2.0.2 other
 release broken 2.0.3 own
+release silent 2.0.4 own
 release protocol 3.0.0 own
 
 defaults write "$id" isSharing -bool NO
 defaults write "$id" releaseFeed "file://$folder/latest.json"
+defaults write "$id" pairingKeyFile "$folder/pairing-key"
 ditto "$folder/current/Remote Controller Host.app" "$app"
 
 expect newer v2.0.1 "Updated to 2.0.1" 2.0.1 yes
@@ -75,5 +81,7 @@ expect foreign v2.0.2 "untrusted" 2.0.1 no
 # An attacker could offer an old app with a valid signature as a new release.
 expect current v2.0.9 "untrusted" 2.0.1 no
 expect broken v2.0.3 "doesNotStart" 2.0.1 no
+# Runs, but never tells that it can take over.
+expect silent v2.0.4 "losesAbilities\|doesNotStart" 2.0.1 no
 expect protocol v3.0.0 "3.0.0 waits for the user" 2.0.1 no
 echo "All update tests passed."

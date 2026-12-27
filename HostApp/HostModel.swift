@@ -58,7 +58,10 @@ final class HostModel {
 
     init() {
         server.onStatus = { [weak self] status in
-            MainActor.assumeIsolated { self?.status = status }
+            MainActor.assumeIsolated {
+                self?.status = status
+                self?.abilities.announce()
+            }
         }
         server.onDevice = { [weak self] name in
             MainActor.assumeIsolated {
@@ -70,14 +73,23 @@ final class HostModel {
         do {
             key = try PairingKeyStore.load()
         } catch {
-            errorMessage = "페어링 키를 만들지 못했습니다. \(error.localizedDescription)"
+            errorMessage = "페어링 키를 읽지 못했습니다. 앱을 다시 열어도 같으면 페어링을 초기화하세요. \(error.localizedDescription)"
         }
-        updater.isInUse = { [weak self] in self?.deviceName != nil }
-        updater.pauseSharing = { [server] in
-            await withCheckedContinuation { done in server.stop { done.resume() } }
+        updater.abilities = { [weak self] in
+            self?.refresh()
+            return self?.abilities ?? []
         }
+        updater.pauseSharing = { [server] in await server.stopIfUnused() }
         updater.resumeSharing = { [weak self] in self?.applySettings() }
         applySettings()
+    }
+
+    private var abilities: Abilities {
+        var abilities: Abilities = []
+        if status == .listening { abilities.insert(.listening) }
+        if canRecordScreen { abilities.insert(.showingScreen) }
+        if canControl { abilities.insert(.controlling) }
+        return abilities
     }
 
     /// Permissions and addresses change outside the app, so the window refreshes them regularly.

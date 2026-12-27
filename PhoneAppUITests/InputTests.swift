@@ -349,6 +349,13 @@ final class InputTests: XCTestCase {
         app.alerts.buttons.firstMatch.tap()
         XCTAssertFalse(app.buttons["연결 종료"].waitForExistence(timeout: 2))
         XCTAssertEqual(mac.connections, 0)
+
+        // Deleting it would make room for another Mac under the same name.
+        savedMac.swipeLeft()
+        app.buttons["삭제"].tap()
+        XCTAssertTrue(app.alerts["iPhone 암호가 필요합니다"].waitForExistence(timeout: 5))
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertTrue(savedMac.exists)
     }
 
     // MARK: Helpers

@@ -144,7 +144,7 @@ private extension HostIssue {
 
     var detail: String {
         switch self {
-        case .versionMismatch: "맥 앱과 iPhone 앱을 같은 버전으로 설치하세요."
+        case .versionMismatch: "맥 앱과 iPhone 앱은 버전의 첫 숫자가 같아야 합니다. 버전이 낮은 앱을 업데이트하세요."
         case .screenRecordingPermission: "맥 앱의 ‘필요한 권한’에서 허용한 뒤 맥 앱을 다시 여세요."
         case .accessibilityPermission: "화면은 볼 수 있지만 조작할 수 없습니다. 맥 앱의 ‘필요한 권한’에서 허용하세요."
         case .noDisplay: "맥에 연결된 디스플레이를 확인하세요. 찾으면 자동으로 표시합니다."

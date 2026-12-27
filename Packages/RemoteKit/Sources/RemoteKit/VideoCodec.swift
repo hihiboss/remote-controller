@@ -125,6 +125,8 @@ public struct VideoSampleBuilder {
     }
 
     private static func makeFormat(_ sets: [Data]) -> CMVideoFormatDescription? {
+        // HEVC needs at least a video, a sequence and a picture parameter set.
+        guard sets.count >= 3, sets.allSatisfy({ !$0.isEmpty }) else { return nil }
         let buffers = sets.map { [UInt8]($0) }
         return withPointers(to: buffers) { pointers in
             var format: CMVideoFormatDescription?

@@ -64,14 +64,29 @@ final class HostServer: @unchecked Sendable {
 
     func stop(completion: (@Sendable () -> Void)? = nil) {
         queue.async {
-            self.timer?.cancel()
-            self.timer = nil
-            self.key = nil
-            self.closeListener()
-            self.dropConnections()
-            self.report(.stopped)
+            self.shutDown()
             completion?()
         }
+    }
+
+    /// Returns `false` and continues if an iPhone is connected.
+    func stopIfUnused() async -> Bool {
+        await withCheckedContinuation { result in
+            queue.async {
+                let isUnused = self.session == nil
+                if isUnused { self.shutDown() }
+                result.resume(returning: isUnused)
+            }
+        }
+    }
+
+    private func shutDown() {
+        timer?.cancel()
+        timer = nil
+        key = nil
+        closeListener()
+        dropConnections()
+        report(.stopped)
     }
 
     func disconnectDevice() {

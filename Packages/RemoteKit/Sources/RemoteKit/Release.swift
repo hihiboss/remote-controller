@@ -57,20 +57,23 @@ public struct Release: Sendable {
         // Scripts/test-update.sh puts a file in place of GitHub.
         if let test = UserDefaults.standard.string(forKey: "releaseFeed").flatMap(URL.init(string:)) { feed = test }
         #endif
-        let (json, response) = try await URLSession.shared.data(from: feed)
-        try check(response)
-        return try Release(json: json)
+        return try await Release(json: load(feed, limit: 1_000_000))
     }
 
-    public func download(_ name: String, to destination: URL) async throws {
+    public func download(_ name: String, limit: Int) async throws -> Data {
         guard let url = files[name] else { throw URLError(.fileDoesNotExist) }
-        let (file, response) = try await URLSession.shared.download(from: url)
-        try Self.check(response)
-        try FileManager.default.moveItem(at: file, to: destination)
+        return try await Self.load(url, limit: limit)
     }
 
-    private static func check(_ response: URLResponse) throws {
-        guard let status = (response as? HTTPURLResponse)?.statusCode, status != 200 else { return }
-        throw URLError(.badServerResponse)
+    /// The content is not checked yet and must not fill the memory.
+    private static func load(_ url: URL, limit: Int) async throws -> Data {
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw URLError(.badServerResponse) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            data.append(byte)
+        }
+        return data
     }
 }
