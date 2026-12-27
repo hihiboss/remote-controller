@@ -1,0 +1,27 @@
+#!/bin/bash
+# Signs a built Mac app with a release key and packs it the way HostApp/Updater.swift expects it.
+# Usage: Scripts/package-release.sh <PEM file with key and certificate> <app> <output folder>
+set -euo pipefail
+identity="$1" app="$2" output="$3"
+
+folder="$(mktemp -d)"
+keychain="$folder/release.keychain-db"
+password="$(uuidgen)"
+others=()
+while IFS= read -r path; do others+=("$path"); done < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
+trap 'security list-keychains -d user -s "${others[@]}"; security delete-keychain "$keychain"; rm -rf "$folder"' EXIT
+
+security create-keychain -p "$password" "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+/usr/bin/openssl pkcs12 -export -in "$identity" -out "$folder/release.p12" -passout "pass:$password"
+security import "$folder/release.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign > /dev/null
+security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+# codesign only looks at keychains on the search list.
+security list-keychains -d user -s "$keychain" "${others[@]}"
+certificate="$(/usr/bin/openssl x509 -in "$identity" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+codesign --force --options runtime --timestamp=none --sign "$certificate" "$app"
+
+archive="$output/RemoteControllerHost.zip"
+rm -f "$archive" "$archive.sig"
+ditto -c -k --norsrc --keepParent "$app" "$archive"
+/usr/bin/openssl dgst -sha256 -sign "$identity" -out "$archive.sig" "$archive"

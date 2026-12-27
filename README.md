@@ -9,10 +9,9 @@ iPhone에서 맥 화면을 보고 조작하는 앱입니다. 두 앱으로 이�
 
 ### 1. 맥 앱
 
-1. `Scripts/install-mac-app.sh`를 실행하면 `/Applications`에 설치됩니다.
-2. **Remote Controller Host**를 엽니다.
-3. 창에 표시되는 두 권한을 허용합니다. 화면 녹음 권한을 허용한 뒤에는 앱을 다시 엽니다.
-4. 맥을 다시 시작해도 접속하려면 **로그인할 때 자동으로 열기**를 켭니다.
+1. 이 저장소를 받고 `Scripts/install-mac-app.sh`를 실행합니다. 최신 릴리즈를 내려받아 `/Applications`에 설치하고 엽니다. Xcode는 필요하지 않습니다.
+2. 창에 표시되는 두 권한을 허용합니다. 화면 녹음 권한을 허용한 뒤에는 앱을 다시 엽니다.
+3. 맥을 다시 시작해도 접속하려면 **로그인할 때 자동으로 열기**를 켭니다.
 
 ### 2. iPhone 앱
 
@@ -21,8 +20,6 @@ iPhone에서 맥 화면을 보고 조작하는 앱입니다. 두 앱으로 이�
 3. iPhone의 **설정 → 개인정보 보호 및 보안 → 개발자 모드**를 켭니다. iPhone이 다시 시작됩니다.
 4. `Scripts/install-iphone-app.sh`를 실행합니다.
 5. 앱이 열리지 않으면 iPhone의 **설정 → 일반 → VPN 및 기기 관리**에서 본인 Apple ID를 신뢰합니다.
-
-앱을 업데이트할 때도 같은 스크립트를 실행합니다. 등록한 맥은 그대로 남습니다.
 
 무료 Apple ID로 설치한 앱은 7일 뒤 만료되므로 다시 설치해야 합니다.
 
@@ -35,6 +32,14 @@ iPhone에서 맥 화면을 보고 조작하는 앱입니다. 두 앱으로 이�
 맥이 여러 대이면 맥마다 맥 앱을 설치하고 QR 코드를 하나씩 스캔합니다. 등록한 맥은 iPhone 앱의 첫 화면에 함께 표시됩니다.
 
 Tailscale 없이 같은 Wi-Fi에서만 쓰려면 맥 앱에서 **같은 네트워크(LAN)에서도 접속 허용**을 켭니다.
+
+## 업데이트
+
+맥 앱은 6시간마다 [GitHub 릴리즈](https://github.com/hihiboss/remote-controller/releases)를 확인합니다. 새 버전이 있으면 iPhone이 연결되어 있지 않을 때 설치하고 다시 열립니다. 권한과 페어링은 그대로 남습니다. 새 버전이 열리지 않으면 이전 버전으로 되돌아갑니다. 맥 앱 창에서 **자동으로 업데이트**를 끄면 직접 확인하고 설치할 수 있습니다.
+
+iPhone 앱은 스스로 업데이트할 수 없습니다. iOS는 App Store 밖에서 설치한 앱이 자신을 교체하는 것을 허용하지 않습니다. 새 버전이 나오면 첫 화면에 안내가 표시됩니다. Xcode가 있는 맥에서 `git pull`로 최신 코드를 받고 `Scripts/install-iphone-app.sh`를 다시 실행합니다. 등록한 맥은 그대로 남습니다.
+
+버전의 첫 숫자가 같은 앱끼리 연결됩니다. 예를 들어 iPhone 앱 2.0.0은 맥 앱 2.3.1에 접속할 수 있습니다. 첫 숫자가 바뀌는 버전은 iPhone 앱도 함께 바꿔야 하므로 맥에 자동으로 설치되지 않습니다. iPhone 앱을 업데이트할 수 있을 때 맥 앱 창에서 **설치**를 누릅니다.
 
 ## 연결되지 않을 때
 
@@ -79,17 +84,17 @@ Tailscale 없이 같은 Wi-Fi에서만 쓰려면 맥 앱에서 **같은 네트�
 
 ## 알아둘 점
 
-- 두 앱은 함께 업데이트해야 합니다. 통신 버전이 다르면 iPhone 앱에 안내가 표시됩니다.
 - 주 디스플레이 하나만 표시합니다. 클립보드는 텍스트만 1MB까지 옮길 수 있고, 파일은 전송하지 않습니다.
 - iPhone은 한 번에 한 대만 연결됩니다. 다른 iPhone이 연결하면 이전 iPhone에는 안내가 표시되고 연결이 끝납니다.
 - 공유가 켜져 있으면 맥이 자동으로 잠자지 않습니다. 직접 잠자기를 선택하거나 전원을 끄면 접속할 수 없습니다. 노트북은 덮개를 닫아도 보통 잠자기에 들어갑니다.
 - 노트북을 배터리로 쓸 때도 공유가 켜져 있으면 자동으로 잠자지 않습니다. 배터리를 아끼려면 접속하지 않을 때 공유를 끕니다.
 - 맥을 다시 시작하면 로그인한 뒤에야 맥 앱이 열립니다. 그 전에는 접속할 수 없습니다.
-- Xcode에 Apple ID로 로그인되어 있으면 `Scripts/install-mac-app.sh`가 그 계정으로 맥 앱에 서명하므로, 업데이트한 뒤에도 권한이 유지됩니다. 로그인되어 있지 않으면 설치할 때마다 권한을 새로 허용해야 합니다.
 
 ## 개발
 
-`project.yml`을 바꾸거나 파일을 추가한 뒤에는 `xcodegen generate`를 실행합니다. 프로젝트를 새로 만들면 Xcode에서 선택한 Team이 지워지므로, 유지하려면 `project.yml`의 `settings.base`에 `DEVELOPMENT_TEAM`을 추가합니다.
+`project.yml`을 바꾸거나 파일을 추가한 뒤에는 `xcodegen generate`를 실행합니다.
+
+소스에서 빌드한 맥 앱은 릴리즈와 서명이 다릅니다. 자동으로 업데이트되지 않고, 빌드할 때마다 권한을 새로 허용해야 합니다.
 
 | 폴더 | 내용 |
 |---|---|
@@ -97,7 +102,7 @@ Tailscale 없이 같은 Wi-Fi에서만 쓰려면 맥 앱에서 **같은 네트�
 | `HostApp` | 맥 앱 |
 | `Packages/RemoteKit` | 두 앱이 함께 쓰는 통신, 암호화, 영상 코드 |
 
-테스트는 네 가지입니다.
+### 테스트
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -112,6 +117,17 @@ xcodebuild test -project RemoteController.xcodeproj -scheme RemoteControllerHost
 xcodebuild test -project RemoteController.xcodeproj -scheme RemoteController \
   -destination "platform=iOS Simulator,name=iPhone 17 Pro" -only-testing:RemoteControllerUITests/InputTests
 
+# 맥 앱의 자동 업데이트 (시험용 앱을 잠깐 설치하고 지움)
+Scripts/test-update.sh
+
 # 실행 중인 맥 앱에 실제로 연결 (포인터가 움직임)
 Scripts/run-connection-test.sh
 ```
+
+### 릴리즈
+
+1. `project.yml`의 `MARKETING_VERSION`을 올립니다. 첫 숫자는 `RemoteProtocol.version`과 같아야 합니다. 이전 iPhone 앱이 접속할 수 없게 통신 방식을 바꿀 때 둘을 함께 올립니다.
+2. `xcodegen generate`를 실행하고 커밋해 `main`에 push합니다.
+3. `Scripts/release.sh`를 실행합니다. 맥 앱을 빌드하고 서명해 GitHub 릴리즈로 게시합니다.
+
+설치된 앱은 서명 키로 서명한 업데이트만 받습니다. 키는 `Scripts/create-release-key.sh`로 만들었고, 릴리즈를 게시하는 맥의 로그인 키체인에 **Remote Controller release key**라는 이름으로 있습니다. 키를 가진 사람은 설치된 모든 맥에서 실행될 앱을 만들 수 있으므로 GitHub에 올리지 않습니다. 키를 잃어버리면 새 키로 서명한 앱을 맥마다 한 번 직접 설치하고 권한을 다시 허용해야 합니다.

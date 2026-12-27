@@ -6,6 +6,7 @@ struct HomeView: View {
     @State private var openedMac: SavedMac?
     @State private var addsMac = false
     @State private var linkedPairing: PairingInfo?
+    @State private var newVersion: AppVersion?
     @AppStorage("confirmsOwner") private var confirmsOwner = true
 
     var body: some View {
@@ -29,6 +30,10 @@ struct HomeView: View {
         .fullScreenCover(item: $openedMac) { mac in
             SessionView(mac: mac, store: store)
         }
+        .task {
+            guard let current = AppVersion(bundle: .main), let latest = try? await Release.latest().version else { return }
+            if latest > current { newVersion = latest }
+        }
         // Any website can open a link, so a linked Mac is added only after the user agrees.
         .onOpenURL { linkedPairing = PairingInfo(url: $0) }
         .alert("이 맥을 추가할까요?", isPresented: Binding(
@@ -51,6 +56,13 @@ struct HomeView: View {
                     Toggle("접속할 때 Face ID 확인", isOn: Binding(get: { confirmsOwner }, set: setConfirmsOwner))
                 } footer: {
                     Text("Face ID를 쓸 수 없으면 iPhone 암호로 확인합니다.")
+                }
+            }
+            if let newVersion {
+                Section {
+                    Label("새 버전(\(newVersion.description))이 있습니다", systemImage: "arrow.down.circle")
+                } footer: {
+                    Text("Xcode가 있는 맥에서 최신 코드를 받아 설치 스크립트를 다시 실행하세요.")
                 }
             }
         }

@@ -51,6 +51,7 @@ final class HostModel {
 
     var needsSetup: Bool { !canRecordScreen || !canControl || !hasPaired }
 
+    let updater = Updater()
     @ObservationIgnored private let server = HostServer()
     @ObservationIgnored private var key: Data?
     @ObservationIgnored private var awake: NSObjectProtocol?
@@ -71,6 +72,11 @@ final class HostModel {
         } catch {
             errorMessage = "페어링 키를 만들지 못했습니다. \(error.localizedDescription)"
         }
+        updater.isInUse = { [weak self] in self?.deviceName != nil }
+        updater.pauseSharing = { [server] in
+            await withCheckedContinuation { done in server.stop { done.resume() } }
+        }
+        updater.resumeSharing = { [weak self] in self?.applySettings() }
         applySettings()
     }
 

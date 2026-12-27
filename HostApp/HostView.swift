@@ -27,6 +27,9 @@ struct HostView: View {
                 Text("공유가 켜져 있는 동안 맥은 자동으로 잠자지 않습니다.")
                     .foregroundStyle(.secondary)
             }
+            if model.updater.isSupported {
+                Section("업데이트") { UpdateRows(updater: model.updater) }
+            }
             if let error = model.errorMessage {
                 Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
             }
