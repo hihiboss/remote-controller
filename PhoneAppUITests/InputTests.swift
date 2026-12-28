@@ -14,6 +14,24 @@ final class InputTests: XCTestCase {
         launch(confirmsOwner: false)
     }
 
+    func testScreenRotation() {
+        XCUIDevice.shared.orientation = .portrait
+        let screen = openSession()
+        let rotate = app.buttons["화면 회전"]
+        XCTAssertLessThan(screen.frame.width, screen.frame.height)
+
+        rotate.tap()
+        XCTAssertGreaterThan(screen.frame.width, screen.frame.height)
+        capture("landscape")
+        screen.tap()
+        XCTAssertEqual(mac.takeInput(), click(.left))
+
+        rotate.tap()
+        XCTAssertLessThan(screen.frame.width, screen.frame.height)
+        capture("portrait")
+        XCTAssertEqual(mac.connections, 1)
+    }
+
     func testGestures() throws {
         let screen = openSession()
 

@@ -61,6 +61,7 @@ final class RemoteScreenView: UIView {
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
+        model.windowScene = newWindow?.windowScene
         if newWindow == nil { stopGlide() }
     }
 

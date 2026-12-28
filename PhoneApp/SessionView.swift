@@ -231,6 +231,8 @@ private struct SessionToolbar: View {
             }
             .scrollIndicators(.hidden)
             Divider().frame(height: 24)
+            Button("화면 회전", systemImage: "rectangle.landscape.rotate", action: model.rotateScreen)
+                .padding(.leading, 6)
             SessionMenu(model: model, showsComposer: $showsComposer, showsGuide: $showsGuide).padding(.leading, 6)
             Button(
                 showsKeyboard ? "키보드 닫기" : "키보드 열기",
