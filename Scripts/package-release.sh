@@ -22,7 +22,17 @@ security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keycha
 # codesign only looks at keychains on the search list.
 security list-keychains -d user -s "$keychain" "${others[@]}"
 certificate="$(/usr/bin/openssl x509 -in "$identity" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+# The linker notes the folders of the build for debuggers, and with them the name of the user.
+strip -S -no_code_signature_warning "$app/Contents/MacOS/"*
 codesign --force --options runtime --timestamp=none --sign "$certificate" "$app"
+# Only the identifier of the app may contain the name, after a dot.
+# grep ends with 1 if it could read everything and found nothing.
+result=0
+LC_ALL=C grep -rqaE "/Users/|/var/folders/|(^|[^.])$(id -un)" "$app" || result=$?
+if [ "$result" != 1 ]; then
+    echo "The app contains the name of this user or folders of this Mac." >&2
+    exit 1
+fi
 
 archive="$output/RemoteControllerHost.zip"
 rm -f "$archive" "$archive.sig"
