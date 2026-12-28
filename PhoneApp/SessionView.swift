@@ -5,7 +5,6 @@ struct SessionView: View {
     let mac: SavedMac
     @State private var model: SessionModel
     @State private var showsKeyboard = false
-    @State private var toolbarInset: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
     @State private var showsComposer = false
     @State private var draft = ""
@@ -28,7 +27,7 @@ struct SessionView: View {
             ZStack(alignment: .bottom) {
                 RemoteScreen(
                     model: model, displaySize: model.displaySize,
-                    toolbarInset: toolbarInset, bottomInset: bottomInset
+                    toolbarHeight: SessionToolbar.height, bottomInset: showsKeyboard ? bottomInset : 0
                 )
                 .ignoresSafeArea()
                 KeyboardInput(model: model, isActive: $showsKeyboard).frame(width: 0, height: 0)
@@ -41,7 +40,6 @@ struct SessionView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
                         let fullHeight = screen.frame(in: .global).maxY + screen.safeAreaInsets.bottom
                         bottomInset = max(fullHeight - top, 0)
-                        if !showsKeyboard { toolbarInset = bottomInset }
                     }
             }
         }
@@ -204,6 +202,8 @@ private struct StatusCard: View {
 }
 
 private struct SessionToolbar: View {
+    static let height: CGFloat = 52
+
     @Bindable var model: SessionModel
     @Binding var showsKeyboard: Bool
     @Binding var showsComposer: Bool
@@ -242,7 +242,7 @@ private struct SessionToolbar: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(KeyButtonStyle(isOn: false))
-        .frame(height: 52)
+        .frame(height: Self.height)
         .background(.bar)
     }
 
