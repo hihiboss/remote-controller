@@ -14,6 +14,55 @@ final class InputTests: XCTestCase {
         launch(confirmsOwner: false)
     }
 
+    func testScreenRotation() {
+        XCUIDevice.shared.orientation = .portrait
+        let screen = openSession()
+        let rotate = app.buttons["화면 회전"]
+        XCTAssertLessThan(screen.frame.width, screen.frame.height)
+
+        rotate.tap()
+        XCTAssertGreaterThan(screen.frame.width, screen.frame.height)
+        capture("landscape")
+        screen.tap()
+        XCTAssertEqual(mac.takeInput(), click(.left))
+
+        rotate.tap()
+        XCTAssertLessThan(screen.frame.width, screen.frame.height)
+        capture("portrait")
+        screen.tap()
+        XCTAssertEqual(mac.takeInput(), click(.left))
+        XCTAssertEqual(mac.connections, 1)
+    }
+
+    func testRotationWithKeyboard() throws {
+        XCUIDevice.shared.orientation = .portrait
+        mac.initialPointer = CGPoint(x: 0.5, y: 0.9)
+        let screen = openDirectSession()
+        openKeyboard()
+        let rotate = app.buttons["화면 회전"]
+        rotate.tap()
+        XCTAssertGreaterThan(screen.frame.width, screen.frame.height)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+
+        // The pointer near the bottom of the Mac must remain in the visible part of the picture.
+        let x = screen.frame.midX - 150
+        let top = try XCTUnwrap(tap(x, 12))
+        let bottom = try XCTUnwrap(tap(x, rotate.frame.minY - 14))
+        XCTAssertLessThan(top.y, mac.initialPointer.y)
+        XCTAssertGreaterThan(bottom.y, mac.initialPointer.y)
+
+        // Closing the keyboard should reveal more of the picture at the same scale.
+        app.buttons["키보드 닫기"].tap()
+        let y = rotate.frame.minY / 2
+        let left = try XCTUnwrap(tap(x, y))
+        let right = try XCTUnwrap(tap(screen.frame.midX + 150, y))
+        XCTAssertEqual(left.x, bottom.x, accuracy: 0.003)
+        XCTAssertEqual(left.x + right.x, 1, accuracy: 0.01)
+        XCTAssertGreaterThan(right.x, left.x)
+        XCTAssertEqual(left.y, 0.5, accuracy: 0.02)
+        rotate.tap()
+    }
+
     func testGestures() throws {
         let screen = openSession()
 
@@ -48,19 +97,8 @@ final class InputTests: XCTestCase {
     }
 
     func testDirectTouch() throws {
-        let screen = openSession()
-        app.buttons["더 보기"].tap()
-        capture("menu")
-        app.buttons.containing(NSPredicate(format: "label BEGINSWITH '조작 방식'")).firstMatch.tap()
-        app.buttons["직접 터치"].tap()
+        let screen = openDirectSession()
         let origin = screen.coordinate(withNormalizedOffset: .zero)
-        func tap(_ x: Double, _ y: Double) -> CGPoint? {
-            origin.withOffset(CGVector(dx: x, dy: y)).tap()
-            let input = mac.takeInput()
-            guard case .placePointer(let x, let y)? = input.first else { return nil }
-            XCTAssertEqual(Array(input.dropFirst()), click(.left))
-            return CGPoint(x: x, y: y)
-        }
 
         // The Mac screen is as wide as the iPhone and 1080/1920 of that high.
         let width = screen.frame.width
@@ -91,6 +129,15 @@ final class InputTests: XCTestCase {
         try TwoFingers.drag(from: CGPoint(x: 150, y: middle), by: CGVector(dx: 100, dy: 0))
         XCTAssertEqual(mac.takeInput(), [], "Moving the view must not reach the Mac")
         XCTAssertLessThan(try XCTUnwrap(tap(100, middle)).x, zoomedLeft.x - 0.03)
+
+        // The view is panned away from the pointer. Rotation should keep the same part of the Mac in view.
+        let center = try XCTUnwrap(tap(width / 2, middle))
+        let rotate = app.buttons["화면 회전"]
+        rotate.tap()
+        XCTAssertGreaterThan(screen.frame.width, screen.frame.height)
+        let rotated = try XCTUnwrap(tap(screen.frame.midX, rotate.frame.minY / 2))
+        XCTAssertEqual(rotated.x, center.x, accuracy: 0.02)
+        rotate.tap()
     }
 
     /// Choices were lost when the menu content changed while the menu was open.
@@ -379,6 +426,24 @@ final class InputTests: XCTestCase {
         let button = app.buttons[item].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 3), item)
         button.tap()
+    }
+
+    private func openDirectSession() -> XCUIElement {
+        let screen = openSession()
+        app.buttons["더 보기"].tap()
+        capture("menu")
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH '조작 방식'")).firstMatch.tap()
+        app.buttons["직접 터치"].tap()
+        return screen
+    }
+
+    private func tap(_ x: Double, _ y: Double) -> CGPoint? {
+        let origin = app.otherElements["맥 화면"].coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: x, dy: y)).tap()
+        let input = mac.takeInput()
+        guard case .placePointer(let x, let y)? = input.first else { return nil }
+        XCTAssertEqual(Array(input.dropFirst()), click(.left))
+        return CGPoint(x: x, y: y)
     }
 
     private func openSession() -> XCUIElement {

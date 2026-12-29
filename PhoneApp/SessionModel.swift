@@ -44,6 +44,7 @@ final class SessionModel {
         }
     }
 
+    @ObservationIgnored weak var windowScene: UIWindowScene?
     @ObservationIgnored var onFrame: ((VideoFrame) -> Bool)?
     /// Makes the iPhone keyboard forget the syllable it is composing. The Hangul keyboard replaces the
     /// previous syllable while typing, which would delete the wrong text once the Mac's cursor has moved.
@@ -106,6 +107,15 @@ final class SessionModel {
 
     func send(_ message: ClientMessage) {
         connection?.send(message)
+    }
+
+    func rotateScreen() {
+        guard let windowScene else { return }
+        let isLandscape = windowScene.effectiveGeometry.interfaceOrientation.isLandscape
+        let orientation: UIInterfaceOrientationMask = isLandscape ? .portrait : .landscape
+        windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { [weak self] _ in
+            self?.show("화면을 회전할 수 없습니다.")
+        }
     }
 
     /// Text goes out as finished characters. With a modifier it becomes a shortcut.

@@ -10,6 +10,7 @@ final class FakeMac: @unchecked Sendable {
     let key = SecureTransport.makeKey()
     /// Varies like a real network.
     var pongDelay = 0.005...0.06
+    var initialPointer = CGPoint(x: 0.5, y: 0.5)
 
     private let queue = DispatchQueue(label: "fake-mac")
     private let listener: NWListener
@@ -143,10 +144,10 @@ final class FakeMac: @unchecked Sendable {
             )
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
-        encoder.encode(buffer, at: CMClockGetTime(CMClockGetHostTimeClock()), forceKeyframe: true) { output in
+        encoder.encode(buffer, at: CMClockGetTime(CMClockGetHostTimeClock()), forceKeyframe: true) { [initialPointer] output in
             guard let output else { return }
             channel.send(VideoFrame(
-                id: 1, isKeyframe: true, pointer: CGPoint(x: 0.5, y: 0.5),
+                id: 1, isKeyframe: true, pointer: initialPointer,
                 parameterSets: output.parameterSets, data: output.data
             ))
         }

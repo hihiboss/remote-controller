@@ -6,8 +6,8 @@ import UIKit
 struct RemoteScreen: UIViewRepresentable {
     let model: SessionModel
     let displaySize: CGSize
-    /// Height covered by the toolbar alone, and by the toolbar plus keyboard.
-    let toolbarInset: CGFloat
+    let toolbarHeight: CGFloat
+    /// Height covered by the keyboard and toolbar, or zero while the keyboard is hidden.
     let bottomInset: CGFloat
 
     func makeUIView(context: Context) -> RemoteScreenView {
@@ -15,7 +15,7 @@ struct RemoteScreen: UIViewRepresentable {
     }
 
     func updateUIView(_ view: RemoteScreenView, context: Context) {
-        view.update(displaySize: displaySize, toolbarInset: toolbarInset, bottomInset: bottomInset)
+        view.update(displaySize: displaySize, toolbarHeight: toolbarHeight, bottomInset: bottomInset)
     }
 }
 
@@ -28,7 +28,7 @@ final class RemoteScreenView: UIView {
     private let videoLayer = AVSampleBufferDisplayLayer()
     private var builder = VideoSampleBuilder()
     private var viewport = Viewport(contentSize: CGSize(width: 1920, height: 1080), fitArea: .zero, visibleArea: .zero)
-    private var toolbarInset: CGFloat = 0
+    private var toolbarHeight: CGFloat = 0
     private var bottomInset: CGFloat = 0
     private var pointer = CGPoint(x: 0.5, y: 0.5)
     private var pinchStartZoom: CGFloat = 1
@@ -61,12 +61,13 @@ final class RemoteScreenView: UIView {
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
+        model.windowScene = newWindow?.windowScene
         if newWindow == nil { stopGlide() }
     }
 
-    func update(displaySize: CGSize, toolbarInset: CGFloat, bottomInset: CGFloat) {
+    func update(displaySize: CGSize, toolbarHeight: CGFloat, bottomInset: CGFloat) {
         viewport.contentSize = displaySize
-        self.toolbarInset = toolbarInset
+        self.toolbarHeight = toolbarHeight
         self.bottomInset = bottomInset
         updateAreas()
     }
@@ -75,13 +76,22 @@ final class RemoteScreenView: UIView {
         let safe = bounds.inset(by: UIEdgeInsets(
             top: safeAreaInsets.top, left: safeAreaInsets.left, bottom: 0, right: safeAreaInsets.right
         ))
+        let toolbarInset = toolbarHeight + safeAreaInsets.bottom
         let fitArea = safe.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: toolbarInset, right: 0))
-        let visibleArea = safe.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0))
+        let visibleArea = safe.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: max(toolbarInset, bottomInset), right: 0))
         if fitArea != viewport.fitArea || visibleArea != viewport.visibleArea {
+            let oldArea = viewport.visibleArea
+            let center = viewport.contentPoint(at: CGPoint(x: oldArea.midX, y: oldArea.midY))
             viewport.fitArea = fitArea
             viewport.visibleArea = visibleArea
-            // Keeps the place where the user is about to type above the keyboard.
-            viewport.follow(pointer: pointer)
+            if isDirect && viewport.zoom > 1 && bottomInset == 0 {
+                // Preserve the part of the Mac the user panned to before rotating.
+                let moved = viewport.position(of: center)
+                viewport.pan(by: CGPoint(x: visibleArea.midX - moved.x, y: visibleArea.midY - moved.y))
+            } else {
+                // Keep the place where the user is about to type above the keyboard.
+                viewport.follow(pointer: pointer)
+            }
         }
         layoutVideo()
     }
